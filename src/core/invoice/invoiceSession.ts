@@ -17,6 +17,7 @@ export class InvoiceSession {
   private invoice: Invoice;
   private listeners = new Set<() => void>();
   private dirty = false;
+  private deleted = false;
   private writing: Promise<void> | null = null;
   private saveState: SaveState = "saved";
   lastError: unknown = null;
@@ -71,15 +72,22 @@ export class InvoiceSession {
     this.schedule();
   }
 
+  /** منع هرگونه نوشتن مجدد بعد از حذف الفاکتور از برگه/تب دیگری. */
+  markDeleted() {
+    this.deleted = true;
+    this.dirty = false;
+  }
+
   /* --- ذخیره‌سازی --- */
   private commit(next: Invoice) {
-    if (next === this.invoice) return;
+    if (this.deleted || next === this.invoice) return;
     this.invoice = next;
     this.emit();
     this.schedule();
   }
 
   private schedule() {
+    if (this.deleted) return;
     this.dirty = true;
     if (!this.writing) this.writing = this.drain();
   }

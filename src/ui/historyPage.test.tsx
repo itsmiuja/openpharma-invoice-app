@@ -32,18 +32,62 @@ describe("ارسال فاکتور از فهرست", () => {
     apiMock.sendInvoice.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({ status: 200, message: "Sent" }), 10)));
 
     render(<HistoryPage />);
-    const buttons = await screen.findAllByRole("button", { name: "ارسال به LAN" });
+    await screen.findAllByRole("button", { name: "ارسال به LAN" });
     expect(screen.queryByText("پایان و ذخیره")).toBeNull();
-    expect(buttons).toHaveLength(2);
-    fireEvent.click(buttons[0]);
-    fireEvent.click(buttons[0]);
+    const targetCard = (await screen.findByText("INV-1", { exact: true })).closest("li")!;
+    const targetButton = within(targetCard).getByRole("button", { name: "ارسال به LAN" });
+    fireEvent.click(targetButton);
+    fireEvent.click(targetButton);
     await waitFor(() => expect(apiMock.sendInvoice).toHaveBeenCalledTimes(1));
     const payload = apiMock.sendInvoice.mock.calls[0][0];
     expect(payload.id).toBe(first.id);
     expect(payload.items.map((item: { gtin: string }) => item.gtin)).toEqual(["100", "200"]);
     expect(payload.items.some((item: { gtin: string }) => item.gtin === "300")).toBe(false);
     await screen.findByText(/Sent \(2 ردیف\)/);
-    expect(buttons[0].isConnected).toBe(true);
+    expect(targetButton.isConnected).toBe(true);
+  });
+
+  it("ویرایش را لغو می‌کند یا فقط همان فاکتور را ذخیره و پس از بارگذاری مجدد حفظ می‌کند", async () => {
+    const repos = getRepos();
+    const company = { id: "manage-company", code: "M1", name: "شرکت مدیریت" };
+    await repos.companies.update(company);
+    const invoice = createInvoice({ invoice_date: "2026-12-14", received_date: "2026-12-14", company_id: company.id, invoice_number: "MANAGE-OLD" });
+    await repos.invoices.put(invoice);
+    const other = createInvoice({ invoice_date: "2026-12-14", received_date: "2026-12-14", company_id: company.id, invoice_number: "MANAGE-OTHER" });
+    await repos.invoices.put(other);
+    render(<HistoryPage />);
+    const card = (await screen.findByText("MANAGE-OLD")).closest("li")!;
+    fireEvent.click(within(card).getByRole("button", { name: "مدیریت فاکتور" }));
+    const edit = await screen.findByRole("dialog", { name: /مدیریت فاکتور/ });
+    fireEvent.change(within(edit).getByRole("textbox", { name: "شماره فاکتور" }), { target: { value: "MANAGE-CANCELLED" } });
+    fireEvent.click(within(edit).getByRole("button", { name: "لغو" }));
+    expect((await repos.invoices.get(invoice.id))?.invoice_number).toBe("MANAGE-OLD");
+
+    fireEvent.click(within(card).getByRole("button", { name: "مدیریت فاکتور" }));
+    const reopened = await screen.findByRole("dialog", { name: /مدیریت فاکتور/ });
+    fireEvent.change(within(reopened).getByRole("textbox", { name: "شماره فاکتور" }), { target: { value: "MANAGE-NEW" } });
+    fireEvent.click(within(reopened).getByRole("button", { name: "ذخیره" }));
+    await waitFor(async () => expect((await repos.invoices.get(invoice.id))?.invoice_number).toBe("MANAGE-NEW"));
+    expect((await repos.invoices.get(other.id))?.invoice_number).toBe("MANAGE-OTHER");
+    expect(screen.getByText("MANAGE-NEW")).toBeTruthy();
+  });
+
+  it("با تأیید حذف، فاکتور و ردیف‌های جاسازی‌شده حذف و کارت از فهرست خارج می‌شود", async () => {
+    const repos = getRepos();
+    const company = { id: "delete-company", code: "D1", name: "شرکت حذف" };
+    await repos.companies.update(company);
+    const invoice = createInvoice({ invoice_date: "2026-12-14", received_date: "2026-12-14", company_id: company.id, invoice_number: "DELETE-ME" });
+    invoice.items = [{ id: "delete-row", gtin: "123", exp: "", lot: "LOT", position: 1 }];
+    await repos.invoices.put(invoice);
+    render(<HistoryPage />);
+    const card = (await screen.findByText("DELETE-ME")).closest("li")!;
+    fireEvent.click(within(card).getByRole("button", { name: "مدیریت فاکتور" }));
+    const edit = await screen.findByRole("dialog", { name: /مدیریت فاکتور/ });
+    fireEvent.click(within(edit).getByRole("button", { name: "حذف فاکتور" }));
+    expect(screen.getByText(/تمام 1 ردیف آن برای همیشه حذف می‌شوند/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "حذف فاکتور و ردیف‌ها" }));
+    await waitFor(async () => expect(await repos.invoices.get(invoice.id)).toBeUndefined());
+    await waitFor(() => expect(screen.queryByText("DELETE-ME")).toBeNull());
   });
 
   it("خطای LAN را روی همان کارت نشان می‌دهد", async () => {
