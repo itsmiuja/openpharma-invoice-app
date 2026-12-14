@@ -153,6 +153,7 @@ describe("صفحه‌ی فاکتور: اسکن متوالی هم‌زمان با
     const row = rows()[0] as HTMLElement;
     expect(within(row).getByRole("button", { name: "انتقال ردیف 1 به بالا" })).toBeTruthy();
     expect(within(row).queryByRole("button", { name: "انتقال ردیف ۱ به بالا" })).toBeNull();
+    expect(row.querySelector("[data-row-number]")?.textContent).toBe("1");
   });
 
   it("فلش‌ها ترتیب واقعی را یک‌به‌یک تغییر می‌دهند، ابتدا/انتها را محدود می‌کنند و پس از بازگشایی حفظ می‌شوند", async () => {
@@ -162,6 +163,7 @@ describe("صفحه‌ی فاکتور: اسکن متوالی هم‌زمان با
     await scan(raw(3));
 
     const row = (index: number) => rows()[index] as HTMLElement;
+    const expectRowNumbers = () => expect([...rows()].map((element) => element.querySelector("[data-row-number]")?.textContent)).toEqual(["1", "2", "3"]);
     const moveUp = (index: number) => within(row(index)).getByRole("button", { name: /به بالا/ });
     const moveDown = (index: number) => within(row(index)).getByRole("button", { name: /به پایین/ });
     expect((moveUp(0) as HTMLButtonElement).disabled).toBe(true);
@@ -169,8 +171,10 @@ describe("صفحه‌ی فاکتور: اسکن متوالی هم‌زمان با
 
     fireEvent.click(moveUp(2));
     expect(row(1).querySelector('[data-field="lot"]')?.textContent).toBe("2600003");
+    expectRowNumbers();
     fireEvent.click(moveUp(1));
     expect(row(0).querySelector('[data-field="lot"]')?.textContent).toBe("2600003");
+    expectRowNumbers();
     expect((moveUp(0) as HTMLButtonElement).disabled).toBe(true);
     expect((moveDown(2) as HTMLButtonElement).disabled).toBe(true);
 
