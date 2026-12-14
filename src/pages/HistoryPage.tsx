@@ -1,6 +1,6 @@
 import { getRepos } from "../core/services";
 import { formatJalali } from "../core/dates";
-import { toPersianDigits } from "../core/gtin";
+import { toLatinDigits } from "../core/gtin";
 import { navigate } from "../app/router";
 import { useAsync } from "../app/hooks";
 import { Btn, Icons, PageHeader } from "../ui/kit";
@@ -35,13 +35,13 @@ export function HistoryPage() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-bold">{data.names.get(inv.company_id) ?? "شرکت حذف‌شده"}</span>
                   <span className="flex-none rounded-md bg-teal-50 px-2 py-0.5 text-sm text-teal-800">
-                    {toPersianDigits(inv.items.length)} ردیف
+                    {toLatinDigits(inv.items.length)} ردیف
                   </span>
                 </div>
                 <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
                   <div>
                     <dt className="text-xs text-slate-500">شماره فاکتور</dt>
-                    <dd className="truncate">{toPersianDigits(inv.invoice_number) || "—"}</dd>
+                    <dd className="truncate">{toLatinDigits(inv.invoice_number) || "—"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-slate-500">تاریخ فاکتور</dt>

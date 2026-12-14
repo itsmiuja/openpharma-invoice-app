@@ -1,6 +1,6 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import type { InvoiceItem } from "../core/models";
-import { cleanCodeInput, toLatinDigits, toPersianDigits, validateGtinInput } from "../core/gtin";
+import { cleanCodeInput, toLatinDigits, validateGtinInput } from "../core/gtin";
 import { cn } from "../utils/cn";
 import { Icons, inputCls } from "./kit";
 
@@ -26,49 +26,40 @@ interface Props {
   onKeyMove: (id: string, delta: number) => void;
 }
 
-function ItemRowImpl({
-  item,
-  name,
-  highlight,
-  drag,
-  registerEl,
-  onUpdate,
-  onRemove,
-  onHandleDown,
-  onHandleMove,
-  onHandleUp,
-  onKeyMove,
-}: Props) {
-  const [editing, setEditing] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [draft, setDraft] = useState({ gtin: "", exp: "", lot: "" });
+function ItemRowImpl({ item, name, highlight, drag, registerEl, onUpdate, onRemove, onHandleDown, onHandleMove, onHandleUp, onKeyMove }: Props) {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [draft, setDraft] = useState({ gtin: item.gtin, exp: item.exp, lot: item.lot });
   const [error, setError] = useState<string | null>(null);
-  const timer = useRef<number | null>(null);
 
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  useEffect(() => {
+    if (!dialogOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDialogOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [dialogOpen]);
 
-  const startDelete = () => {
-    setConfirming(true);
-    timer.current = window.setTimeout(() => setConfirming(false), 4000);
-  };
-
-  const startEdit = () => {
+  const openEdit = () => {
     setDraft({ gtin: item.gtin, exp: item.exp, lot: item.lot });
     setError(null);
-    setEditing(true);
+    setConfirmingDelete(false);
+    setDialogOpen(true);
   };
-
   const save = () => {
-    const r = validateGtinInput(draft.gtin);
-    if (!r.ok) return setError(r.message);
-    onUpdate(item.id, { gtin: r.gtin, exp: cleanCodeInput(draft.exp), lot: cleanCodeInput(draft.lot) });
-    setEditing(false);
+    const result = validateGtinInput(draft.gtin);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    onUpdate(item.id, { gtin: result.gtin, exp: cleanCodeInput(draft.exp), lot: cleanCodeInput(draft.lot) });
+    setDialogOpen(false);
   };
-
   const field = (key: "gtin" | "exp" | "lot") => ({
     value: draft[key],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-      setDraft((d) => ({ ...d, [key]: toLatinDigits(e.target.value) }));
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+      setDraft((current) => ({ ...current, [key]: toLatinDigits(event.target.value) }));
       setError(null);
     },
   });
@@ -86,93 +77,97 @@ function ItemRowImpl({
         drag.mark === "after" && "after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:bg-teal-600 after:content-['']",
       )}
     >
-      {/* دستگیره‌ی جابه‌جایی */}
       <button
         type="button"
-        aria-label={`جابه‌جایی ردیف ${toPersianDigits(item.position)} (کشیدن یا کلیدهای بالا/پایین)`}
+        aria-label={`جابه‌جایی ردیف ${toLatinDigits(item.position)}`}
         className="flex w-9 flex-none touch-none select-none flex-col items-center justify-center gap-1 border-e border-slate-100 bg-slate-50 text-slate-400 active:bg-slate-200"
-        onPointerDown={(e) => onHandleDown(e, item.id)}
+        onPointerDown={(event) => onHandleDown(event, item.id)}
         onPointerMove={onHandleMove}
-        onPointerUp={(e) => onHandleUp(e, true)}
-        onPointerCancel={(e) => onHandleUp(e, false)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowUp") (e.preventDefault(), onKeyMove(item.id, -1));
-          if (e.key === "ArrowDown") (e.preventDefault(), onKeyMove(item.id, 1));
+        onPointerUp={(event) => onHandleUp(event, true)}
+        onPointerCancel={(event) => onHandleUp(event, false)}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowUp") (event.preventDefault(), onKeyMove(item.id, -1));
+          if (event.key === "ArrowDown") (event.preventDefault(), onKeyMove(item.id, 1));
         }}
       >
-        <span className="text-[11px] font-medium text-slate-500">{toPersianDigits(item.position)}</span>
+        <span className="text-[11px] font-medium text-slate-500">{toLatinDigits(item.position)}</span>
         <Icons.grip width={18} height={18} />
       </button>
 
-      {/* محتوا */}
       <div className="min-w-0 flex-1">
-        {editing ? (
-          <div className="p-2" dir="ltr">
-            <div className="grid grid-cols-[1.7fr_1fr_1.2fr] gap-2">
-              <input aria-label="GTIN" className={cn(inputCls, "h-10")} inputMode="numeric" placeholder="GTIN" {...field("gtin")} />
-              <input aria-label="EXP" className={cn(inputCls, "h-10")} inputMode="numeric" placeholder="EXP" {...field("exp")} />
-              <input aria-label="LOT" className={cn(inputCls, "h-10")} placeholder="LOT" {...field("lot")} />
-            </div>
-            {error && <p className="mt-1 text-sm text-red-600" dir="rtl">{error}</p>}
-            <div className="mt-2 flex gap-2" dir="rtl">
-              <button type="button" onClick={save} className="h-10 flex-1 rounded-lg bg-teal-700 text-white active:bg-teal-800">
-                ذخیره
-              </button>
-              <button type="button" onClick={() => setEditing(false)} className="h-10 flex-1 rounded-lg border border-slate-300 active:bg-slate-100">
-                انصراف
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-[1.7fr_1fr_1.2fr] gap-2 px-3 py-2">
-              <Cell label="GTIN" value={item.gtin} />
-              <Cell label="EXP" value={item.exp} />
-              <Cell label="LOT" value={item.lot} />
-            </div>
-            <div className={cn("border-t border-slate-200 px-3 py-1.5 text-sm", name ? "text-slate-800" : "text-amber-700")}>
-              {name ?? NOT_FOUND_TEXT}
-            </div>
-          </>
-        )}
+        <div className="grid grid-cols-[1.7fr_1fr_1.2fr] gap-2 px-3 py-2">
+          <Cell label="GTIN" value={item.gtin} />
+          <Cell label="EXP" value={item.exp} />
+          <Cell label="LOT" value={item.lot} />
+        </div>
+        <div className={cn("border-t border-slate-200 px-3 py-1.5 text-sm", name ? "text-slate-800" : "text-amber-700")}>
+          {name ?? NOT_FOUND_TEXT}
+        </div>
       </div>
 
-      {/* عملیات */}
-      {!editing && (
-        <div className="flex w-14 flex-none flex-col border-s border-slate-100">
-          {confirming ? (
-            <>
-              <button
-                type="button"
-                onClick={() => onRemove(item.id)}
-                className="flex-1 bg-red-600 text-sm font-medium text-white active:bg-red-700"
-              >
-                حذف شود
+      <div className="flex w-12 flex-none border-s border-slate-100">
+        <button
+          type="button"
+          aria-label={`عملیات ردیف ${toLatinDigits(item.position)}`}
+          onClick={openEdit}
+          className="flex min-h-10 flex-1 items-center justify-center text-slate-600 active:bg-slate-100"
+        >
+          <Icons.pencil width={19} height={19} />
+        </button>
+      </div>
+
+      {dialogOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/45 p-3"
+          onMouseDown={(event) => { if (event.target === event.currentTarget) setDialogOpen(false); }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`item-edit-title-${item.id}`}
+            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-xl bg-white p-4 shadow-xl"
+            dir="rtl"
+          >
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 id={`item-edit-title-${item.id}`} className="text-base font-semibold text-slate-900">ویرایش ردیف {toLatinDigits(item.position)}</h2>
+              <button type="button" aria-label="بستن" onClick={() => setDialogOpen(false)} className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 active:bg-slate-100">
+                <Icons.x width={18} height={18} />
               </button>
-              <button type="button" onClick={() => setConfirming(false)} className="flex-1 text-sm text-slate-600 active:bg-slate-100">
-                لغو
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                aria-label="ویرایش ردیف"
-                onClick={startEdit}
-                className="flex min-h-10 flex-1 items-center justify-center text-slate-600 active:bg-slate-100"
-              >
-                <Icons.pencil width={19} height={19} />
-              </button>
-              <button
-                type="button"
-                aria-label="حذف ردیف"
-                onClick={startDelete}
-                className="flex min-h-10 flex-1 items-center justify-center border-t border-slate-100 text-red-600 active:bg-red-50"
-              >
-                <Icons.trash width={19} height={19} />
-              </button>
-            </>
-          )}
+            </div>
+
+            {confirmingDelete ? (
+              <div>
+                <p className="mb-5 text-sm text-slate-700">آیا از حذف این رکورد مطمئن هستید؟</p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => { onRemove(item.id); setDialogOpen(false); }} className="h-11 flex-1 rounded-lg bg-red-600 px-3 text-sm font-medium text-white active:bg-red-700">حذف رکورد</button>
+                  <button type="button" onClick={() => setConfirmingDelete(false)} className="h-11 flex-1 rounded-lg border border-slate-300 px-3 text-sm text-slate-700 active:bg-slate-100">بازگشت</button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" dir="ltr">
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-500">GTIN</span>
+                    <input aria-label="GTIN" className={inputCls} inputMode="numeric" autoComplete="off" {...field("gtin")} />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-500">EXP</span>
+                    <input aria-label="EXP" className={inputCls} inputMode="numeric" autoComplete="off" placeholder="YYMMDD" {...field("exp")} />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-500">LOT</span>
+                    <input aria-label="LOT" className={inputCls} autoComplete="off" {...field("lot")} />
+                  </label>
+                </div>
+                {error && <p className="mt-2 text-sm text-red-600" role="alert">{error}</p>}
+                <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                  <button type="button" onClick={save} className="h-11 flex-1 rounded-lg bg-teal-700 px-3 text-sm font-medium text-white active:bg-teal-800">ذخیره تغییرات</button>
+                  <button type="button" onClick={() => setConfirmingDelete(true)} className="h-11 rounded-lg border border-red-300 px-4 text-sm text-red-700 active:bg-red-50">حذف رکورد</button>
+                  <button type="button" onClick={() => setDialogOpen(false)} className="h-11 rounded-lg border border-slate-300 px-4 text-sm text-slate-700 active:bg-slate-100">انصراف</button>
+                </div>
+              </>
+            )}
+          </section>
         </div>
       )}
     </li>
@@ -182,12 +177,8 @@ function ItemRowImpl({
 function Cell({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] leading-4 text-slate-500" dir="ltr">
-        {label}
-      </div>
-      <div dir="ltr" className="truncate text-right font-mono text-[15px] leading-5 tabular-nums text-slate-900" data-field={label.toLowerCase()}>
-        {value || "—"}
-      </div>
+      <div className="text-[10px] leading-4 text-slate-500" dir="ltr">{label}</div>
+      <div dir="ltr" className="truncate text-right font-mono text-[15px] leading-5 tabular-nums text-slate-900" data-field={label.toLowerCase()}>{value ? toLatinDigits(value) : "—"}</div>
     </div>
   );
 }

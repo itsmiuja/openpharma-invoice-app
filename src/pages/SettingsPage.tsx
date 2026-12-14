@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { getRepos } from "../core/services";
 import { DEFAULT_LAN_SETTINGS, type LanSettings } from "../core/models";
 import { ApiError, buildBaseUrl, createServerApi, validateLanSettings } from "../core/api/serverApi";
-import { toLatinDigits, toPersianDigits } from "../core/gtin";
+import { toLatinDigits } from "../core/gtin";
 import { useAsync } from "../app/hooks";
 import { Btn, Field, inputCls, PageHeader } from "../ui/kit";
 
@@ -41,7 +41,7 @@ export function SettingsPage() {
     setMsg(null);
     try {
       const list = await createServerApi(lan).getCompanies();
-      setMsg({ tone: "ok", text: `اتصال برقرار است (${toPersianDigits(list.length)} شرکت دریافت شد؛ ذخیره نشد)` });
+      setMsg({ tone: "ok", text: `اتصال برقرار است (${toLatinDigits(list.length)} شرکت دریافت شد؛ ذخیره نشد)` });
     } catch (e) {
       setMsg({ tone: "error", text: e instanceof ApiError ? e.message : "اتصال ناموفق بود" });
     } finally {
@@ -121,7 +121,7 @@ export function SettingsPage() {
         <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
           <h2 className="font-bold">محصولات</h2>
           <p className="text-sm text-slate-600">
-            فهرست محصولات فقط‌خواندنی است و در آینده از سرور LAN دریافت می‌شود. تعداد فعلی: {toPersianDigits(products?.length ?? 0)}
+            فهرست محصولات فقط‌خواندنی است و در آینده از سرور LAN دریافت می‌شود. تعداد فعلی: {toLatinDigits(products?.length ?? 0)}
           </p>
           {products && products.length > 0 && (
             <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm">

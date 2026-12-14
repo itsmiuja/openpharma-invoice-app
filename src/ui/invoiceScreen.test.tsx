@@ -127,6 +127,34 @@ describe("صفحه‌ی فاکتور: اسکن متوالی هم‌زمان با
     expect(rows()).toHaveLength(3);
   });
 
+  it("ویرایش رکورد در مودال ذخیره می‌شود و بستن بدون ذخیره تغییری اعمال نمی‌کند", async () => {
+    const { repos, id } = await openInvoice();
+    await scan(raw(1));
+    const row = rows()[0] as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: /عملیات ردیف/ }));
+    let dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "LOT" }), { target: { value: "NEW-LOT" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "ذخیره تغییرات" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((rows()[0] as HTMLElement).querySelector('[data-field="lot"]')?.textContent).toBe("NEW-LOT");
+    await waitFor(async () => expect((await repos.invoices.get(id))?.items[0].lot).toBe("NEW-LOT"));
+
+    fireEvent.click(within(rows()[0] as HTMLElement).getByRole("button", { name: /عملیات ردیف/ }));
+    dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "LOT" }), { target: { value: "DISCARDED" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "انصراف" }));
+    expect((rows()[0] as HTMLElement).querySelector('[data-field="lot"]')?.textContent).toBe("NEW-LOT");
+    expect((await repos.invoices.get(id))?.items[0].lot).toBe("NEW-LOT");
+  });
+
+  it("نمایش شماره ردیف همیشه با ارقام لاتین است", async () => {
+    await openInvoice();
+    await scan(raw(1));
+    const row = rows()[0] as HTMLElement;
+    expect(within(row).getByText("1")).toBeTruthy();
+    expect(within(row).queryByText("۱")).toBeNull();
+  });
+
   it("حذف و جابه‌جایی ردیف با کلید جهت‌دار، و ذخیره‌ی ترتیب", async () => {
     const { repos, id } = await openInvoice();
     await scan(raw(1));
@@ -137,9 +165,11 @@ describe("صفحه‌ی فاکتور: اسکن متوالی هم‌زمان با
     fireEvent.keyDown(handle, { key: "ArrowUp" });
     fireEvent.keyDown(within(rows()[1] as HTMLElement).getByLabelText(/جابه‌جایی ردیف/), { key: "ArrowUp" });
     await waitFor(() => expect((rows()[0] as HTMLElement).querySelector('[data-field="lot"]')!.textContent).toBe("2600003"));
-    // حذف ردیف اول (دو مرحله: ضربه‌ی حذف و تأیید)
-    fireEvent.click(within(rows()[0] as HTMLElement).getByLabelText("حذف ردیف"));
-    fireEvent.click(within(rows()[0] as HTMLElement).getByText("حذف شود"));
+    // حذف ردیف اول از مودال عملیات با تأیید داخل همان مودال
+    fireEvent.click(within(rows()[0] as HTMLElement).getByRole("button", { name: /عملیات ردیف/ }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "حذف رکورد" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "حذف رکورد" }));
     expect(rows()).toHaveLength(2);
     await waitFor(async () => {
       const s = await repos.invoices.get(id);

@@ -2,7 +2,7 @@
  * تاریخ‌ها به‌صورت ISO میلادی (YYYY-MM-DD) ذخیره می‌شوند و فقط برای نمایش/ورود
  * به شمسی تبدیل می‌شوند. (فیلد EXP هرگز تبدیل نمی‌شود.)
  */
-import { toPersianDigits } from "./gtin";
+import { toLatinDigits } from "./gtin";
 
 export const JALALI_MONTHS = [
   "فروردین",
@@ -123,9 +123,9 @@ export function jalaliMonthLength(jy: number, jm: number): number {
   return d2j(j2d(jy + 1, 1, 1) - 1).jd;
 }
 
-/** نمایش شمسی با ارقام فارسی: ۱۴۰۵/۰۹/۲۳ */
+/** نمایش شمسی با ارقام لاتین: 1405/09/23 */
 export function formatJalali(iso: string): string {
   if (!isValidISODate(iso)) return iso || "—";
   const { jy, jm, jd } = isoToJalali(iso);
-  return toPersianDigits(`${jy}/${pad(jm)}/${pad(jd)}`);
+  return toLatinDigits(`${jy}/${pad(jm)}/${pad(jd)}`);
 }
