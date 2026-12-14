@@ -89,12 +89,16 @@ function ItemRowImpl({ item, index, itemCount, name, highlight, onUpdate, onRemo
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="grid grid-cols-[1.7fr_1fr_1.2fr] gap-2 px-3 py-2">
-          <Cell label="GTIN" value={item.gtin} />
-          <Cell label="EXP" value={item.exp} />
-          <Cell label="LOT" value={item.lot} />
+        <div className="px-3 py-2">
+          <Cell label="GTIN" value={item.gtin} className="text-center text-base font-semibold" />
         </div>
-        <div className={cn("border-t border-slate-200 px-3 py-1.5 text-sm", name ? "text-slate-800" : "text-amber-700")}>
+        <div className="border-t border-slate-200 px-3 py-2">
+          <div className="grid min-w-0 grid-cols-2 gap-3" dir="ltr">
+            <Cell label="LOT" value={item.lot} />
+            <Cell label="EXP" value={item.exp} />
+          </div>
+        </div>
+        <div className={cn("border-t border-slate-200 px-3 py-2 text-center text-sm", name ? "text-slate-800" : "text-amber-700")}>
           {name ?? NOT_FOUND_TEXT}
         </div>
       </div>
@@ -168,11 +172,11 @@ function ItemRowImpl({ item, index, itemCount, name, highlight, onUpdate, onRemo
   );
 }
 
-function Cell({ label, value }: { label: string; value: string }) {
+function Cell({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
     <div className="min-w-0">
       <div className="text-[10px] leading-4 text-slate-500" dir="ltr">{label}</div>
-      <div dir="ltr" className="truncate text-right font-mono text-[15px] leading-5 tabular-nums text-slate-900" data-field={label.toLowerCase()}>{value ? toLatinDigits(value) : "—"}</div>
+      <div dir="ltr" className={cn("break-all whitespace-normal font-mono text-[15px] leading-5 tabular-nums text-slate-900", className)} data-field={label.toLowerCase()}>{value ? toLatinDigits(value) : "—"}</div>
     </div>
   );
 }
