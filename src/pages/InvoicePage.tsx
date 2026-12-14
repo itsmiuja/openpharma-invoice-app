@@ -4,7 +4,6 @@ import { InvoiceSession } from "../core/invoice/invoiceSession";
 import { ScanProcessor } from "../core/scan/scanProcessor";
 import { defaultParser } from "../core/parser";
 import { feedback } from "../core/feedback";
-import { ApiError, buildInvoicePayload, createServerApi } from "../core/api/serverApi";
 import { formatJalali } from "../core/dates";
 import { toLatinDigits } from "../core/gtin";
 import { normalizeGtin } from "../core/gtin";
@@ -59,10 +58,7 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
   const [manualOpen, setManualOpen] = useState(false);
   const [status, setStatus] = useState<ScanStatus | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
-  const [sendMsg, setSendMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const [sending, setSending] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [finishError, setFinishError] = useState<string | null>(null);
   const statusTimer = useRef<number | null>(null);
   const hlTimer = useRef<number | null>(null);
 
@@ -124,37 +120,6 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
 
   const company = companies.find((c) => c.id === invoice.company_id);
   const companyMissing = companies.length > 0 && !company;
-
-  const finish = async () => {
-    if (!invoice.invoice_number.trim()) {
-      setInfoOpen(true);
-      setFinishError("شماره فاکتور را وارد کنید");
-      return;
-    }
-    await session.flush();
-    navigate("/");
-  };
-
-  const send = async () => {
-    setSendMsg(null);
-    if (!invoice.invoice_number.trim() || !company) {
-      setInfoOpen(true);
-      setSendMsg({ tone: "error", text: "برای ارسال، شماره فاکتور و شرکت معتبر لازم است" });
-      return;
-    }
-    setSending(true);
-    try {
-      await session.flush();
-      const lan = await repos.settings.getLan();
-      const api = createServerApi(lan);
-      const res = await api.sendInvoice(buildInvoicePayload(session.getSnapshot(), company));
-      setSendMsg({ tone: "ok", text: `${res.message} (${toLatinDigits(session.getSnapshot().items.length)} ردیف)` });
-    } catch (e) {
-      setSendMsg({ tone: "error", text: e instanceof ApiError ? e.message : "ارسال ناموفق بود: خطای نامشخص" });
-    } finally {
-      setSending(false);
-    }
-  };
 
   const remove = async () => {
     await session.flush();
@@ -220,15 +185,8 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
               ))}
             </select>
           </Field>
-          <Field label="شماره فاکتور" error={finishError}>
-            <input
-              className={inputCls}
-              value={invoice.invoice_number}
-              onChange={(e) => {
-                setFinishError(null);
-                session.updateMeta({ invoice_number: e.target.value });
-              }}
-            />
+          <Field label="شماره فاکتور">
+            <input className={inputCls} value={invoice.invoice_number} onChange={(e) => session.updateMeta({ invoice_number: e.target.value })} />
           </Field>
           <JalaliDateInput label="تاریخ ثبت محموله" value={invoice.received_date} onChange={(v) => session.updateMeta({ received_date: v })} />
           <Btn variant="secondary" className="w-full text-red-600" onClick={() => setConfirmDelete(true)}>
@@ -266,34 +224,6 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
         onRemove={onRemove}
         onMove={onMove}
       />
-
-      {/* پیام ارسال */}
-      {sendMsg && (
-        <div
-          role="status"
-          className={cn(
-            "flex flex-none items-start gap-2 px-3 py-2 text-sm",
-            sendMsg.tone === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700",
-          )}
-        >
-          <span className="flex-1 leading-6">{sendMsg.text}</span>
-          <button type="button" aria-label="بستن پیام" onClick={() => setSendMsg(null)} className="p-1">
-            <Icons.x width={16} height={16} />
-          </button>
-        </div>
-      )}
-
-      {/* پایین */}
-      <footer className="flex flex-none gap-2 border-t border-slate-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        <Btn variant="secondary" className="flex-1" onClick={send} disabled={sending}>
-          <Icons.send width={18} height={18} />
-          {sending ? "در حال ارسال…" : "ارسال به LAN"}
-        </Btn>
-        <Btn className="flex-1" onClick={() => void finish()}>
-          <Icons.check width={18} height={18} />
-          پایان و ذخیره
-        </Btn>
-      </footer>
 
       {confirmDelete && (
         <ConfirmModal
