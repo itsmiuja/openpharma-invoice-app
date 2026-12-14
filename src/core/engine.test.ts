@@ -82,12 +82,18 @@ describe("ذخیره و بازیابی فاکتور", () => {
     expect(await repos.invoices.countByCompany("c1")).toBe(1);
   });
 
-  it("حذف فاکتور", async () => {
+  it("حذف فاکتور و جلوگیری از بازنویسی آن توسط نشست اسکن باز", async () => {
     const repos = createIndexedDbRepositories(dbName);
-    const inv = createInvoice(meta());
-    await repos.invoices.put(inv);
-    await repos.invoices.remove(inv.id);
-    expect(await repos.invoices.get(inv.id)).toBeUndefined();
+    const session = new InvoiceSession(repos.invoices, createInvoice(meta()));
+    session.addItem({ gtin: "06260154601124", exp: "", lot: "OLD" });
+    await session.flush();
+    const id = session.getSnapshot().id;
+    session.markDeleted();
+    await session.flush();
+    await repos.invoices.remove(id);
+    session.addItem({ gtin: "06260154601124", exp: "", lot: "LATE" });
+    await session.flush();
+    expect(await repos.invoices.get(id)).toBeUndefined();
   });
 
   it("تغییرات پشت‌سرهم و سریع همگی و به‌ترتیب ذخیره می‌شوند", async () => {

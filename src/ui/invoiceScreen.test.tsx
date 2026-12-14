@@ -40,6 +40,7 @@ async function openInvoice() {
   await repos.invoices.put(inv);
   render(<InvoicePage id={inv.id} autoScan />);
   await waitFor(() => expect(cam.onRaw).toBeTypeOf("function"));
+  expect(screen.queryByRole("button", { name: "اطلاعات" })).toBeNull();
   return { repos, id: inv.id };
 }
 

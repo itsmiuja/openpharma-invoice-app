@@ -4,14 +4,12 @@ import { InvoiceSession } from "../core/invoice/invoiceSession";
 import { ScanProcessor } from "../core/scan/scanProcessor";
 import { defaultParser } from "../core/parser";
 import { feedback } from "../core/feedback";
-import { formatJalali } from "../core/dates";
 import { toLatinDigits } from "../core/gtin";
 import { normalizeGtin } from "../core/gtin";
 import { navigate } from "../app/router";
 import { useAsync, useProductMap } from "../app/hooks";
 import { cn } from "../utils/cn";
-import { Btn, ConfirmModal, Field, Icons, inputCls } from "../ui/kit";
-import { JalaliDateInput } from "../ui/JalaliDateInput";
+import { Btn, Icons } from "../ui/kit";
 import { ScannerPanel, type ScanStatus } from "../ui/ScannerPanel";
 import { ManualRowForm } from "../ui/ManualRowForm";
 import { ItemList } from "../ui/ItemList";
@@ -19,6 +17,7 @@ import { ItemList } from "../ui/ItemList";
 export function InvoicePage({ id, autoScan }: { id: string; autoScan: boolean }) {
   const [session, setSession] = useState<InvoiceSession | null>(null);
   const [missing, setMissing] = useState(false);
+  const [deletedElsewhere, setDeletedElsewhere] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -36,7 +35,20 @@ export function InvoicePage({ id, autoScan }: { id: string; autoScan: boolean })
     };
   }, [id]);
 
-  if (missing)
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("openpharma-invoices");
+    channel.onmessage = (event: MessageEvent) => {
+      if (event.data?.type === "deleting" && event.data.id === id) {
+        session?.markDeleted();
+        setDeletedElsewhere(true);
+        void session?.flush().finally(() => channel.postMessage({ type: "ready", id }));
+      }
+    };
+    return () => channel.close();
+  }, [id, session]);
+
+  if (missing || deletedElsewhere)
     return (
       <div className="p-6 text-center">
         <p className="mb-4">فاکتور پیدا نشد.</p>
@@ -54,11 +66,9 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
   const { data: companies = [] } = useAsync(() => repos.companies.list(), []);
   const products = useProductMap();
 
-  const [infoOpen, setInfoOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [status, setStatus] = useState<ScanStatus | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const statusTimer = useRef<number | null>(null);
   const hlTimer = useRef<number | null>(null);
 
@@ -121,12 +131,6 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
   const company = companies.find((c) => c.id === invoice.company_id);
   const companyMissing = companies.length > 0 && !company;
 
-  const remove = async () => {
-    await session.flush();
-    await repos.invoices.remove(invoice.id);
-    navigate("/", { replace: true });
-  };
-
   const saveLabel = saveState === "saved" ? "ذخیره شد" : saveState === "saving" ? "در حال ذخیره…" : "خطا در ذخیره";
 
   return (
@@ -162,42 +166,10 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
             تلاش مجدد
           </Btn>
         )}
-        <Btn variant={infoOpen ? "primary" : "secondary"} className="h-10 px-3 text-sm" onClick={() => setInfoOpen((o) => !o)}>
-          اطلاعات
-        </Btn>
       </header>
 
-      {/* اطلاعات فاکتور */}
-      {infoOpen && (
-        <div className="max-h-[60dvh] flex-none space-y-3 overflow-y-auto border-b border-slate-200 bg-slate-50 p-3">
-          <JalaliDateInput label="تاریخ فاکتور" value={invoice.invoice_date} onChange={(v) => session.updateMeta({ invoice_date: v })} />
-          <Field label="شرکت پخش" error={companyMissing ? "شرکت این فاکتور حذف شده است؛ شرکت دیگری انتخاب کنید" : null}>
-            <select
-              className={inputCls}
-              value={company ? invoice.company_id : ""}
-              onChange={(e) => session.updateMeta({ company_id: e.target.value })}
-            >
-              {!company && <option value="">— انتخاب شرکت —</option>}
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.code})
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="شماره فاکتور">
-            <input className={inputCls} value={invoice.invoice_number} onChange={(e) => session.updateMeta({ invoice_number: e.target.value })} />
-          </Field>
-          <JalaliDateInput label="تاریخ ثبت محموله" value={invoice.received_date} onChange={(v) => session.updateMeta({ received_date: v })} />
-          <Btn variant="secondary" className="w-full text-red-600" onClick={() => setConfirmDelete(true)}>
-            <Icons.trash width={18} height={18} />
-            حذف کامل فاکتور
-          </Btn>
-        </div>
-      )}
-
       {/* دوربین */}
-      <ScannerPanel onRaw={handleRaw} autoStart={autoScan} compact={manualOpen || infoOpen} status={status} />
+      <ScannerPanel onRaw={handleRaw} autoStart={autoScan} compact={manualOpen} status={status} />
 
       {/* نوار ردیف‌ها */}
       <div className="flex h-12 flex-none items-center justify-between border-b border-slate-200 px-3">
@@ -224,16 +196,6 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
         onRemove={onRemove}
         onMove={onMove}
       />
-
-      {confirmDelete && (
-        <ConfirmModal
-          title="حذف کامل فاکتور؟"
-          message={`فاکتور شماره ${invoice.invoice_number || "—"} (${formatJalali(invoice.invoice_date)}) با ${toLatinDigits(invoice.items.length)} ردیف برای همیشه حذف می‌شود.`}
-          confirmText="حذف فاکتور"
-          onConfirm={() => void remove()}
-          onCancel={() => setConfirmDelete(false)}
-        />
-      )}
     </div>
   );
 }
