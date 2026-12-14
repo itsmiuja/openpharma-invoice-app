@@ -418,8 +418,11 @@ describe("camera selection", () => {
     const scanner = new CameraScanner(video, { onRaw: vi.fn() }, 100000);
     await scanner.start();
 
-    expect(scanner.diagnostics?.selectionReason).toContain("device-labels-unavailable");
-    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    // Blank labels do not prevent evaluating both devices; track settings/capabilities
+    // are available after opening each candidate and the bootstrap wins an equal-score tie.
+    expect(scanner.diagnostics?.selectionReason).toContain("kept-bootstrap");
+    expect(scanner.diagnostics?.candidates).toHaveLength(2);
+    expect(getUserMedia).toHaveBeenCalledTimes(3);
     scanner.stop();
   });
 

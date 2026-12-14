@@ -455,17 +455,10 @@ async function selectBestRearCamera(
   }
 
   const videoInputs = devices.filter((d) => d.kind === "videoinput");
-  // If labels are empty, we cannot reliably distinguish rear cameras; keep bootstrap.
-  const hasLabels = videoInputs.some((d) => !!d.label);
-  if (!hasLabels) {
-    diagnostics.selectionReason = "device-labels-unavailable:bootstrap-environment-stream";
-    console.info("[camera] device labels unavailable after permission; using bootstrap environment stream", {
-      videoInputCount: videoInputs.length,
-    });
-    return { stream: bootstrapStream, diagnostics };
-  }
-
-  const rearCandidates = videoInputs.filter((d) => isRearLabel(d.label) === true);
+  console.info("[camera] cameras discovered:", { count: videoInputs.length });
+  // Labels are often blank or generic even after permission. Treat them as unknown,
+  // not as evidence that the bootstrap camera is the best one; probe their tracks.
+  const rearCandidates = videoInputs.filter((d) => isRearLabel(d.label) !== false);
   const bootstrapIsRear = isRearLabel(bootstrapLabel) === true || trackFacingMode(bootstrapTrack) === "environment";
   const bootstrapInRearList = bootstrapDeviceId !== "" && rearCandidates.some((d) => d.deviceId === bootstrapDeviceId);
 
