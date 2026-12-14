@@ -89,16 +89,16 @@ function ItemRowImpl({ item, index, itemCount, name, highlight, onUpdate, onRemo
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="px-3 py-2">
-          <Cell label="GTIN" value={item.gtin} className="text-center text-base font-semibold" />
+        <div className="px-2 py-1.5 sm:px-3">
+          <Cell label="GTIN" value={item.gtin} className="text-[15px] font-semibold" />
         </div>
-        <div className="border-t border-slate-200 px-3 py-2">
-          <div className="grid min-w-0 grid-cols-2 gap-3" dir="ltr">
+        <div className="border-t border-slate-200 px-2 py-1.5 sm:px-3">
+          <div className="grid min-w-0 grid-cols-2 gap-2 sm:gap-4" dir="ltr">
             <Cell label="LOT" value={item.lot} />
             <Cell label="EXP" value={item.exp} />
           </div>
         </div>
-        <div className={cn("border-t border-slate-200 px-3 py-2 text-center text-sm", name ? "text-slate-800" : "text-amber-700")}>
+        <div className={cn("border-t border-slate-200 px-2 py-1.5 text-center text-sm sm:px-3", name ? "text-slate-800" : "text-amber-700")}>
           {name ?? NOT_FOUND_TEXT}
         </div>
       </div>
@@ -174,9 +174,10 @@ function ItemRowImpl({ item, index, itemCount, name, highlight, onUpdate, onRemo
 
 function Cell({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
-    <div className="min-w-0">
-      <div className="text-[10px] leading-4 text-slate-500" dir="ltr">{label}</div>
-      <div dir="ltr" className={cn("break-all whitespace-normal font-mono text-[15px] leading-5 tabular-nums text-slate-900", className)} data-field={label.toLowerCase()}>{value ? toLatinDigits(value) : "—"}</div>
+    <div dir="ltr" className="flex min-w-0 items-baseline gap-1 text-left">
+      <span className="flex-none text-[10px] font-medium leading-5 text-slate-500">{label}</span>
+      <span aria-hidden="true" className="flex-none text-slate-300">|</span>
+      <span className={cn("min-w-0 break-all whitespace-normal font-mono text-[15px] leading-5 tabular-nums text-slate-900", className)} data-field={label.toLowerCase()}>{value ? toLatinDigits(value) : "—"}</span>
     </div>
   );
 }
