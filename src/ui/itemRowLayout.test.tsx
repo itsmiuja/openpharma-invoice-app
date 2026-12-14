@@ -23,6 +23,11 @@ describe("چیدمان سه‌طبقه کارت ردیف", () => {
     expect(gtinCell.className).toContain("break-all");
     expect(lotCell.className).toContain("break-all");
     expect(expCell.className).toContain("break-all");
+    for (const valueCell of [gtinCell, lotCell, expCell]) {
+      expect(valueCell.parentElement?.className).toContain("flex");
+      expect(valueCell.parentElement?.textContent).toContain("|");
+      expect(valueCell.previousElementSibling?.textContent).toBe("|");
+    }
     expect(row.querySelectorAll(".border-t.border-slate-200")).toHaveLength(2);
     expect(screen.getByText("استامینوفن")).toBeTruthy();
     expect(withinRowButton(row, "انتقال ردیف 1 به بالا").disabled).toBe(true);
