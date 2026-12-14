@@ -6,27 +6,18 @@ import { Icons, inputCls } from "./kit";
 
 export const NOT_FOUND_TEXT = "کالا در جدول محصولات پیدا نشد";
 
-export interface DragVisual {
-  dragging: boolean;
-  dy: number;
-  mark: "before" | "after" | null;
-}
-
 interface Props {
   item: InvoiceItem;
+  index: number;
+  itemCount: number;
   name: string | undefined;
   highlight: boolean;
-  drag: DragVisual;
-  registerEl: (id: string, el: HTMLElement | null) => void;
   onUpdate: (id: string, patch: { gtin: string; exp: string; lot: string }) => void;
   onRemove: (id: string) => void;
-  onHandleDown: (e: React.PointerEvent, id: string) => void;
-  onHandleMove: (e: React.PointerEvent) => void;
-  onHandleUp: (e: React.PointerEvent, commit: boolean) => void;
-  onKeyMove: (id: string, delta: number) => void;
+  onMove: (id: string, toIndex: number) => void;
 }
 
-function ItemRowImpl({ item, name, highlight, drag, registerEl, onUpdate, onRemove, onHandleDown, onHandleMove, onHandleUp, onKeyMove }: Props) {
+function ItemRowImpl({ item, index, itemCount, name, highlight, onUpdate, onRemove, onMove }: Props) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [draft, setDraft] = useState({ gtin: item.gtin, exp: item.exp, lot: item.lot });
@@ -66,33 +57,29 @@ function ItemRowImpl({ item, name, highlight, drag, registerEl, onUpdate, onRemo
 
   return (
     <li
-      ref={(el) => registerEl(item.id, el)}
       data-row-id={item.id}
-      style={drag.dragging ? { transform: `translateY(${drag.dy}px)`, zIndex: 20 } : undefined}
-      className={cn(
-        "relative flex overflow-hidden rounded-lg border bg-white",
-        highlight ? "border-emerald-500 bg-emerald-50" : "border-slate-200",
-        drag.dragging && "shadow-lg ring-2 ring-teal-600",
-        drag.mark === "before" && "before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-teal-600 before:content-['']",
-        drag.mark === "after" && "after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:bg-teal-600 after:content-['']",
-      )}
+      className={cn("relative flex overflow-hidden rounded-lg border bg-white", highlight ? "border-emerald-500 bg-emerald-50" : "border-slate-200")}
     >
-      <button
-        type="button"
-        aria-label={`جابه‌جایی ردیف ${toLatinDigits(item.position)}`}
-        className="flex w-9 flex-none touch-none select-none flex-col items-center justify-center gap-1 border-e border-slate-100 bg-slate-50 text-slate-400 active:bg-slate-200"
-        onPointerDown={(event) => onHandleDown(event, item.id)}
-        onPointerMove={onHandleMove}
-        onPointerUp={(event) => onHandleUp(event, true)}
-        onPointerCancel={(event) => onHandleUp(event, false)}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowUp") (event.preventDefault(), onKeyMove(item.id, -1));
-          if (event.key === "ArrowDown") (event.preventDefault(), onKeyMove(item.id, 1));
-        }}
-      >
-        <span className="text-[11px] font-medium text-slate-500">{toLatinDigits(item.position)}</span>
-        <Icons.grip width={18} height={18} />
-      </button>
+      <div className="flex w-12 flex-none flex-col items-center justify-center gap-1 border-e border-slate-100 bg-slate-50 py-1">
+        <button
+          type="button"
+          aria-label={`انتقال ردیف ${toLatinDigits(item.position)} به بالا`}
+          disabled={index === 0}
+          onClick={() => onMove(item.id, index - 1)}
+          className="flex h-11 w-11 items-center justify-center rounded-md text-xl leading-none text-slate-600 enabled:active:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-300"
+        >
+          ↑
+        </button>
+        <button
+          type="button"
+          aria-label={`انتقال ردیف ${toLatinDigits(item.position)} به پایین`}
+          disabled={index === itemCount - 1}
+          onClick={() => onMove(item.id, index + 1)}
+          className="flex h-11 w-11 items-center justify-center rounded-md text-xl leading-none text-slate-600 enabled:active:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-300"
+        >
+          ↓
+        </button>
+      </div>
 
       <div className="min-w-0 flex-1">
         <div className="grid grid-cols-[1.7fr_1fr_1.2fr] gap-2 px-3 py-2">
