@@ -70,6 +70,13 @@ function ItemRowImpl({ item, index, itemCount, name, highlight, onUpdate, onRemo
         >
           ↑
         </button>
+        <span
+          data-row-number
+          aria-label={`شماره ردیف ${toLatinDigits(index + 1)}`}
+          className="flex h-8 w-11 flex-none items-center justify-center text-sm font-semibold tabular-nums text-slate-700"
+        >
+          {toLatinDigits(index + 1)}
+        </span>
         <button
           type="button"
           aria-label={`انتقال ردیف ${toLatinDigits(item.position)} به پایین`}
