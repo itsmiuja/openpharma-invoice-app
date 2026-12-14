@@ -4,8 +4,8 @@ const PERSIAN = "۰۱۲۳۴۵۶۷۸۹";
 const ARABIC = "٠١٢٣٤٥٦٧٨٩";
 
 /** تبدیل ارقام فارسی/عربی به لاتین (برای ورودی دستی) */
-export function toLatinDigits(input: string): string {
-  return input.replace(/[۰-۹٠-٩]/g, (ch) => {
+export function toLatinDigits(input: string | number): string {
+  return String(input).replace(/[۰-۹٠-٩]/g, (ch) => {
     const p = PERSIAN.indexOf(ch);
     if (p >= 0) return String(p);
     return String(ARABIC.indexOf(ch));
@@ -46,7 +46,7 @@ export function validateGtinInput(raw: string): GtinInputResult {
   if (!v) return { ok: false, message: "GTIN الزامی است" };
   if (!/^\d+$/.test(v)) return { ok: false, message: "GTIN فقط باید شامل رقم باشد" };
   if (![8, 12, 13, 14].includes(v.length)) {
-    return { ok: false, message: "طول GTIN باید ۸، ۱۲، ۱۳ یا ۱۴ رقم باشد" };
+    return { ok: false, message: "طول GTIN باید 8، 12، 13 یا 14 رقم باشد" };
   }
   if (!isValidGtin(v)) return { ok: false, message: "رقم کنترل GTIN نامعتبر است" };
   return { ok: true, gtin: normalizeGtin(v) };

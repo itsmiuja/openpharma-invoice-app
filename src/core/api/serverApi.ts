@@ -86,7 +86,7 @@ export function validateLanSettings(s: LanSettings): string[] {
   }
   const port = Number(s.port);
   if (!s.port.trim()) errors.push("پورت الزامی است");
-  else if (!/^\d+$/.test(s.port.trim()) || port < 1 || port > 65535) errors.push("پورت باید عددی بین ۱ تا ۶۵۵۳۵ باشد");
+  else if (!/^\d+$/.test(s.port.trim()) || port < 1 || port > 65535) errors.push("پورت باید عددی بین 1 تا 65535 باشد");
   return errors;
 }
 

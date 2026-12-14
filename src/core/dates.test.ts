@@ -24,6 +24,6 @@ describe("تاریخ شمسی", () => {
     expect(jalaliMonthLength(1404, 7)).toBe(30);
   });
   it("قالب نمایش", () => {
-    expect(formatJalali("2026-12-14")).toBe("۱۴۰۵/۰۹/۲۳");
+    expect(formatJalali("2026-12-14")).toBe("1405/09/23");
   });
 });

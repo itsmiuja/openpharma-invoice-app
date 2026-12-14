@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { isoToJalali, isValidISODate, JALALI_MONTHS, jalaliMonthLength, jalaliToISO, todayISO } from "../core/dates";
-import { toLatinDigits, toPersianDigits } from "../core/gtin";
+import { toLatinDigits } from "../core/gtin";
 import { inputCls } from "./kit";
 
 /**
@@ -39,7 +39,7 @@ export function JalaliDateInput({
         >
           {days.map((d) => (
             <option key={d} value={d}>
-              {toPersianDigits(d)}
+              {toLatinDigits(d)}
             </option>
           ))}
         </select>
@@ -60,7 +60,7 @@ export function JalaliDateInput({
           className={inputCls + " text-center"}
           inputMode="numeric"
           maxLength={4}
-          value={toPersianDigits(yearText)}
+          value={toLatinDigits(yearText)}
           onChange={(e) => {
             const t = toLatinDigits(e.target.value).replace(/\D/g, "");
             setYearText(t);

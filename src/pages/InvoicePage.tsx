@@ -6,7 +6,7 @@ import { defaultParser } from "../core/parser";
 import { feedback } from "../core/feedback";
 import { ApiError, buildInvoicePayload, createServerApi } from "../core/api/serverApi";
 import { formatJalali } from "../core/dates";
-import { toPersianDigits } from "../core/gtin";
+import { toLatinDigits } from "../core/gtin";
 import { normalizeGtin } from "../core/gtin";
 import { navigate } from "../app/router";
 import { useAsync, useProductMap } from "../app/hooks";
@@ -98,7 +98,7 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
         setHighlightId(out.item.id);
         if (hlTimer.current) clearTimeout(hlTimer.current);
         hlTimer.current = window.setTimeout(() => setHighlightId(null), 1800);
-        showStatus({ tone: "ok", text: `ثبت شد — ردیف ${toPersianDigits(out.item.position)}` });
+        showStatus({ tone: "ok", text: `ثبت شد — ردیف ${toLatinDigits(out.item.position)}` });
       } else if (out.kind === "rejected") {
         feedback("error");
         showStatus({ tone: "error", text: `${out.failure.message} — ردیفی ثبت نشد` });
@@ -148,7 +148,7 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
       const lan = await repos.settings.getLan();
       const api = createServerApi(lan);
       const res = await api.sendInvoice(buildInvoicePayload(session.getSnapshot(), company));
-      setSendMsg({ tone: "ok", text: `${res.message} (${toPersianDigits(session.getSnapshot().items.length)} ردیف)` });
+      setSendMsg({ tone: "ok", text: `${res.message} (${toLatinDigits(session.getSnapshot().items.length)} ردیف)` });
     } catch (e) {
       setSendMsg({ tone: "error", text: e instanceof ApiError ? e.message : "ارسال ناموفق بود: خطای نامشخص" });
     } finally {
@@ -180,7 +180,7 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
           <div className="truncate font-bold">{company?.name ?? (companyMissing ? "شرکت حذف‌شده" : "…")}</div>
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <span className="truncate">
-              فاکتور {invoice.invoice_number ? toPersianDigits(invoice.invoice_number) : "—"} · {toPersianDigits(invoice.items.length)} ردیف
+              فاکتور {invoice.invoice_number ? toLatinDigits(invoice.invoice_number) : "—"} · {toLatinDigits(invoice.items.length)} ردیف
             </span>
             <span
               className={cn(
@@ -243,7 +243,7 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
 
       {/* نوار ردیف‌ها */}
       <div className="flex h-12 flex-none items-center justify-between border-b border-slate-200 px-3">
-        <span className="font-medium">ردیف‌ها ({toPersianDigits(invoice.items.length)})</span>
+        <span className="font-medium">ردیف‌ها ({toLatinDigits(invoice.items.length)})</span>
         <Btn
           variant={manualOpen ? "secondary" : "primary"}
           className="h-9 px-3 text-sm"
@@ -298,7 +298,7 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
       {confirmDelete && (
         <ConfirmModal
           title="حذف کامل فاکتور؟"
-          message={`فاکتور شماره ${invoice.invoice_number || "—"} (${formatJalali(invoice.invoice_date)}) با ${toPersianDigits(invoice.items.length)} ردیف برای همیشه حذف می‌شود.`}
+          message={`فاکتور شماره ${invoice.invoice_number || "—"} (${formatJalali(invoice.invoice_date)}) با ${toLatinDigits(invoice.items.length)} ردیف برای همیشه حذف می‌شود.`}
           confirmText="حذف فاکتور"
           onConfirm={() => void remove()}
           onCancel={() => setConfirmDelete(false)}

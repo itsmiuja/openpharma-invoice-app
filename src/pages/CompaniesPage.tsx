@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { getRepos } from "../core/services";
 import { DuplicateCompanyCodeError } from "../core/storage/repositories";
 import { newId, type Company } from "../core/models";
-import { toLatinDigits, toPersianDigits } from "../core/gtin";
+import { toLatinDigits } from "../core/gtin";
 import { useAsync } from "../app/hooks";
 import { Btn, ConfirmModal, Icons, inputCls, PageHeader } from "../ui/kit";
 
@@ -126,7 +126,7 @@ export function CompaniesPage() {
           title={`حذف شرکت «${toDelete.company.name}»؟`}
           message={
             toDelete.invoices > 0
-              ? `${toPersianDigits(toDelete.invoices)} فاکتور به این شرکت مرتبط است. فاکتورها حذف نمی‌شوند، اما شرکت آن‌ها «حذف‌شده» نمایش داده می‌شود و پیش از ارسال به LAN باید شرکت دیگری برایشان انتخاب کنید.`
+              ? `${toLatinDigits(toDelete.invoices)} فاکتور به این شرکت مرتبط است. فاکتورها حذف نمی‌شوند، اما شرکت آن‌ها «حذف‌شده» نمایش داده می‌شود و پیش از ارسال به LAN باید شرکت دیگری برایشان انتخاب کنید.`
               : "این شرکت حذف می‌شود."
           }
           onCancel={() => setToDelete(null)}

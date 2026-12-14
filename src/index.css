@@ -1,8 +1,10 @@
+@import "@fontsource-variable/vazirmatn";
 @import "tailwindcss";
 
 @layer base {
   html {
-    font-family: Vazirmatn, Vazir, "Noto Naskh Arabic UI", "Noto Sans Arabic", Tahoma, "Segoe UI", system-ui, sans-serif;
+    font-family: "Vazirmatn Variable", Vazirmatn, sans-serif;
+    font-variant-numeric: lining-nums tabular-nums;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     background: #f1f5f9;
