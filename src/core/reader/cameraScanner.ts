@@ -641,6 +641,7 @@ export class CameraScanner {
     private video: HTMLVideoElement,
     private cb: ScannerCallbacks,
     private intervalMs = 110,
+    private preferredDeviceId?: string,
   ) {}
 
   get torchSupported(): boolean {
@@ -666,18 +667,36 @@ export class CameraScanner {
     }
     this.running = true;
     try {
-      // 1) Open a bootstrap environment camera (permission + labels + default rear stream).
-      const bootstrap = await requestCameraStream();
-
-      if (!this.running) {
-        stopStream(bootstrap);
-        return;
+      // Explicit device selection overrides the automatic rear-camera ranking.
+      if (this.preferredDeviceId) {
+        const stream = await requestCameraStream(this.preferredDeviceId);
+        if (!this.running) {
+          stopStream(stream);
+          return;
+        }
+        const track = stream.getVideoTracks()[0];
+        const settings = track ? safeGetSettings(track) : ({} as MediaTrackSettings);
+        this.stream = stream;
+        this.diagnostics = {
+          selectedDeviceId: (settings as any).deviceId || this.preferredDeviceId,
+          selectedLabel: track?.label || "",
+          selectionReason: "manual-device-selection",
+          candidates: [],
+          actualSettings: track ? describeTrack(track) : {},
+          focus: { supported: [], applied: [], skipped: [], errors: [] },
+        };
+      } else {
+        // 1) Open a bootstrap environment camera (permission + labels + default rear stream).
+        const bootstrap = await requestCameraStream();
+        if (!this.running) {
+          stopStream(bootstrap);
+          return;
+        }
+        // 2) Select the best rear camera (close-focus / small-barcode friendly) when evidence exists.
+        const selected = await selectBestRearCamera(bootstrap, () => !this.running);
+        this.stream = selected.stream;
+        this.diagnostics = selected.diagnostics;
       }
-
-      // 2) Select the best rear camera (close-focus / small-barcode friendly) when evidence exists.
-      const selected = await selectBestRearCamera(bootstrap, () => !this.running);
-      this.stream = selected.stream;
-      this.diagnostics = selected.diagnostics;
 
       if (!this.running) {
         this.releaseStream();

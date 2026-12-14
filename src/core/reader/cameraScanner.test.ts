@@ -582,6 +582,26 @@ describe("focus and resolution", () => {
     scanner.stop();
   });
 
+  it("opens an explicitly selected camera by deviceId without starting the automatic bootstrap", async () => {
+    vi.useFakeTimers();
+    const selectedTrack = makeTrack({ deviceId: "chosen-device", capabilities: { focusMode: ["continuous"] } });
+    const selectedStream = makeStream(selectedTrack);
+    const getUserMedia = vi.fn().mockResolvedValue(selectedStream);
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: { getUserMedia, enumerateDevices: vi.fn() }, configurable: true, writable: true,
+    });
+    const video = document.createElement("video");
+    Object.defineProperty(video, "play", { value: vi.fn().mockResolvedValue(undefined), configurable: true });
+    Object.defineProperty(video, "srcObject", { value: null, configurable: true, writable: true });
+    const scanner = new CameraScanner(video, { onRaw: vi.fn() }, 100000, "chosen-device");
+    await scanner.start();
+
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(getUserMedia.mock.calls[0][0].video.deviceId).toEqual({ exact: "chosen-device" });
+    expect(scanner.diagnostics?.selectionReason).toBe("manual-device-selection");
+    scanner.stop();
+  });
+
   it("requests preferred 1920x1080 environment resolution and records actual settings", async () => {
     vi.useFakeTimers();
     const track = makeTrack({
