@@ -47,8 +47,6 @@ export function ScannerPanel({
     }
     const video = videoRef.current;
     if (!video) return;
-    const scanner = new CameraScanner(video, { onRaw: (r) => onRawRef.current(r) });
-    scannerRef.current = scanner;
     let cancelled = false;
 
     const start = async () => {
@@ -65,6 +63,18 @@ export function ScannerPanel({
         setPhase("error");
       }
     };
+
+    const scanner = new CameraScanner(video, {
+      onRaw: (r) => onRawRef.current(r),
+      onStreamEnded: () => {
+        if (cancelled || document.hidden) return;
+        console.warn("[camera] stream ended; restarting scanner");
+        scanner.stop();
+        void start();
+      },
+    });
+    scannerRef.current = scanner;
+
     primeAudio();
     void start();
 
@@ -76,10 +86,18 @@ export function ScannerPanel({
         void start();
       }
     };
+    const onDeviceChange = () => {
+      if (cancelled || document.hidden) return;
+      console.info("[camera] devicechange detected; restarting scanner");
+      scanner.stop();
+      void start();
+    };
     document.addEventListener("visibilitychange", onVisibility);
+    navigator.mediaDevices?.addEventListener?.("devicechange", onDeviceChange);
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", onVisibility);
+      navigator.mediaDevices?.removeEventListener?.("devicechange", onDeviceChange);
       scanner.stop();
       scannerRef.current = null;
     };
