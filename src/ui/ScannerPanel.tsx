@@ -39,6 +39,12 @@ export function ScannerPanel({
   const [error, setError] = useState("");
   const [torch, setTorch] = useState<{ supported: boolean; on: boolean }>({ supported: false, on: false });
   const [engine, setEngine] = useState("");
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(() => {
+    try { return localStorage.getItem("openpharma.scanner.deviceId"); } catch { return null; }
+  });
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+  const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
+  const [cameraListError, setCameraListError] = useState("");
 
   useEffect(() => {
     if (!wanted) {
@@ -59,7 +65,15 @@ export function ScannerPanel({
         setPhase("on");
       } catch (e) {
         if (cancelled) return;
-        setError((e as Error).message || "خطا در راه‌اندازی دوربین");
+        const message = (e as Error).message || "خطا در راه‌اندازی دوربین";
+        if (selectedDeviceId) {
+          try { localStorage.removeItem("openpharma.scanner.deviceId"); } catch { /* storage may be disabled */ }
+          setSelectedDeviceId(null);
+          setError(`دوربین ذخیره‌شده در دسترس نبود؛ انتخاب خودکار فعال شد. ${message}`);
+          setAttempt((a) => a + 1);
+          return;
+        }
+        setError(message);
         setPhase("error");
       }
     };
@@ -72,7 +86,7 @@ export function ScannerPanel({
         scanner.stop();
         void start();
       },
-    });
+    }, 110, selectedDeviceId || undefined);
     scannerRef.current = scanner;
 
     primeAudio();
@@ -101,7 +115,7 @@ export function ScannerPanel({
       scanner.stop();
       scannerRef.current = null;
     };
-  }, [wanted, attempt]);
+  }, [wanted, attempt, selectedDeviceId]);
 
   const toggleTorch = async () => {
     try {
@@ -113,6 +127,26 @@ export function ScannerPanel({
   };
 
   const active = phase !== "off";
+  const loadCameras = async () => {
+    setCameraListError("");
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      setCameras(devices.filter((device) => device.kind === "videoinput"));
+      setCameraMenuOpen(true);
+    } catch {
+      setCameraListError("فهرست دوربین‌ها در دسترس نیست.");
+    }
+  };
+  const chooseCamera = (deviceId: string) => {
+    const next = deviceId || null;
+    try {
+      if (next) localStorage.setItem("openpharma.scanner.deviceId", next);
+      else localStorage.removeItem("openpharma.scanner.deviceId");
+    } catch { /* storage may be disabled */ }
+    setSelectedDeviceId(next);
+    setCameraMenuOpen(false);
+    setError("");
+  };
 
   return (
     <section
@@ -188,6 +222,13 @@ export function ScannerPanel({
             <Icons.x width={16} height={16} />
             توقف دوربین
           </button>
+          <button
+            type="button"
+            onClick={() => cameraMenuOpen ? setCameraMenuOpen(false) : void loadCameras()}
+            className="flex h-10 items-center rounded-full bg-black/55 px-3 text-sm text-white active:bg-black/75"
+          >
+            تغییر دوربین
+          </button>
           {phase === "on" && torch.supported && (
             <button
               type="button"
@@ -202,6 +243,27 @@ export function ScannerPanel({
               <Icons.bolt width={18} height={18} />
             </button>
           )}
+        </div>
+      )}
+      {cameraListError && (
+        <p className="absolute start-2 top-14 z-20 rounded bg-red-700 px-3 py-2 text-sm text-white" role="alert">{cameraListError}</p>
+      )}
+      {cameraMenuOpen && (
+        <div className="absolute start-2 top-14 z-20 min-w-52 rounded-lg bg-white p-2 text-slate-900 shadow-lg">
+          <label className="mb-1 block text-xs text-slate-500" htmlFor="scanner-camera-select">دوربین</label>
+          <select
+            id="scanner-camera-select"
+            value={selectedDeviceId || ""}
+            onChange={(event) => chooseCamera(event.target.value)}
+            className="h-10 w-full rounded border border-slate-300 bg-white px-2 text-sm"
+          >
+            <option value="">انتخاب خودکار</option>
+            {cameras.map((camera, index) => (
+              <option key={camera.deviceId} value={camera.deviceId}>
+                {camera.label.trim() || `دوربین ${index + 1}`}
+              </option>
+            ))}
+          </select>
         </div>
       )}
       {phase === "on" && engine && (
