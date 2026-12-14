@@ -158,10 +158,9 @@ function ItemRowImpl({ item, index, itemCount, name, highlight, onUpdate, onRemo
                   </label>
                 </div>
                 {error && <p className="mt-2 text-sm text-red-600" role="alert">{error}</p>}
-                <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-                  <button type="button" onClick={save} className="h-11 flex-1 rounded-lg bg-teal-700 px-3 text-sm font-medium text-white active:bg-teal-800">ذخیره تغییرات</button>
-                  <button type="button" onClick={() => setConfirmingDelete(true)} className="h-11 rounded-lg border border-red-300 px-4 text-sm text-red-700 active:bg-red-50">حذف رکورد</button>
-                  <button type="button" onClick={() => setDialogOpen(false)} className="h-11 rounded-lg border border-slate-300 px-4 text-sm text-slate-700 active:bg-slate-100">انصراف</button>
+                <div className="mt-5 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={save} className="h-11 min-w-0 rounded-lg bg-teal-700 px-2 text-sm font-medium text-white active:bg-teal-800">ذخیره تغییرات</button>
+                  <button type="button" onClick={() => setConfirmingDelete(true)} className="h-11 min-w-0 rounded-lg bg-red-600 px-2 text-sm font-medium text-white active:bg-red-700">حذف رکورد</button>
                 </div>
               </>
             )}

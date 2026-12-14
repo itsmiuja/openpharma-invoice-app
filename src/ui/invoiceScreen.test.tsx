@@ -142,8 +142,27 @@ describe("صفحه‌ی فاکتور: اسکن متوالی هم‌زمان با
 
     fireEvent.click(within(rows()[0] as HTMLElement).getByRole("button", { name: /عملیات ردیف/ }));
     dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "LOT" }), { target: { value: "DISCARDED" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "انصراف" }));
+    expect(within(dialog).queryByRole("button", { name: "انصراف" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "ذخیره تغییرات" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "حذف رکورد" })).toBeTruthy();
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "LOT" }), { target: { value: "DISCARDED-CLOSE" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "بستن" }));
+    expect((rows()[0] as HTMLElement).querySelector('[data-field="lot"]')?.textContent).toBe("NEW-LOT");
+    expect((await repos.invoices.get(id))?.items[0].lot).toBe("NEW-LOT");
+
+    fireEvent.click(within(rows()[0] as HTMLElement).getByRole("button", { name: /عملیات ردیف/ }));
+    dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "LOT" }), { target: { value: "DISCARDED-OUTSIDE" } });
+    const overlay = dialog.parentElement!;
+    fireEvent.mouseDown(overlay, { target: overlay });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((await repos.invoices.get(id))?.items[0].lot).toBe("NEW-LOT");
+
+    fireEvent.click(within(rows()[0] as HTMLElement).getByRole("button", { name: /عملیات ردیف/ }));
+    dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "LOT" }), { target: { value: "DISCARDED-ESCAPE" } });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect((rows()[0] as HTMLElement).querySelector('[data-field="lot"]')?.textContent).toBe("NEW-LOT");
     expect((await repos.invoices.get(id))?.items[0].lot).toBe("NEW-LOT");
   });
