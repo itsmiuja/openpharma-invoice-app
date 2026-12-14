@@ -4,8 +4,9 @@
  * هیچ تصویری به جایی ارسال نمی‌شود.
  *
  * موتور تشخیص:
- *  1) BarcodeDetector بومی مرورگر (Chrome/Android) اگر Data Matrix را پشتیبانی کند
- *  2) در غیر این صورت ZXing (WASM-free، JS) مثلاً در iOS Safari / Firefox
+ *  - ZXing موتور اصلی و پیش‌فرض است و در تمام اسکن‌ها مستقیماً استفاده می‌شود.
+ *  - کد BarcodeDetector بومی نگه داشته شده اما در مسیر اجرای عادی فراخوانی/انتخاب نمی‌شود
+ *    (برای مقایسه و بازگرداندن در آینده).
  */
 import {
   BarcodeFormat,
@@ -72,6 +73,14 @@ class ZXingDetector implements Detector {
 }
 
 export async function createDetector(): Promise<Detector> {
+  return new ZXingDetector();
+}
+
+/**
+ * مسیر قدیمی انتخاب موتور (BarcodeDetector بومی در صورت پشتیبانی از Data Matrix).
+ * فعلاً خارج از مسیر اجرای عادی نگه داشته شده تا امکان مقایسه/بازگرداندن وجود داشته باشد.
+ */
+export async function createNativeDetector(): Promise<Detector | null> {
   const BD = (globalThis as any).BarcodeDetector;
   if (BD) {
     try {
@@ -86,7 +95,7 @@ export async function createDetector(): Promise<Detector> {
       /* به ZXing برمی‌گردیم */
     }
   }
-  return new ZXingDetector();
+  return null;
 }
 
 export type ScannerErrorCode =

@@ -16,7 +16,7 @@ npx vitest run       # تست‌ها (پارسر، ذخیره‌سازی، اس�
 
 | بخش | مسیر | مسئولیت |
 |---|---|---|
-| Barcode Reader | `core/reader/cameraScanner.ts` | دوربین + تشخیص تصویر → فقط **متن خام**. `BarcodeDetector` بومی (اگر Data Matrix را بشناسد) وگرنه ZXing |
+| Barcode Reader | `core/reader/cameraScanner.ts` | دوربین + تشخیص تصویر → فقط **متن خام**. ZXing موتور اصلی و پیش‌فرض در تمام اسکن‌ها؛ کد `BarcodeDetector` بومی برای مقایسه/بازگرداندن نگه داشته شده اما در مسیر اجرای عادی استفاده نمی‌شود |
 | Barcode Parser Engine | `core/parser/*` | `BarcodeParserEngine` + `BarcodeParser` (ثبت موتورها). موتور GS1 در `gs1.ts`. مستقل از UI/فاکتور |
 | Scan pipeline | `core/scan/scanProcessor.ts` | Reader → Parser → `addItem` (فقط gtin/exp/lot؛ UID منتقل نمی‌شود) |
 | Invoice Engine | `core/invoice/*` | عملیات خالص روی فاکتور + `InvoiceSession` (ذخیره‌ی مداوم و به‌ترتیب) |
@@ -79,7 +79,7 @@ app.Run();
 
 ## محدودیت‌ها و نکات مستند
 - تست خودکار با jsdom و دوربین شبیه‌سازی‌شده انجام شده است؛ **عملکرد واقعی دوربین، کیفیت خواندن Data Matrix و فوکوس باید روی گوشی‌های هدف (Chrome Android / Safari iOS) آزموده شود.**
-- مرورگرهایی که `BarcodeDetector` ندارند (iOS Safari، Firefox) از ZXing استفاده می‌کنند که کندتر است. اگر موتور بومی کاراکتر GS را حذف کند، پارسر با backtracking آن را جبران می‌کند.
+- موتور پیش‌فرض اسکن ZXing است (در همه‌ی مرورگرها). کد `BarcodeDetector` بومی برای مقایسه/بازگرداندن در کد نگه داشته شده اما در مسیر اجرای عادی استفاده نمی‌شود. اگر در آینده موتور بومی فعال شود و کاراکتر GS را حذف کند، پارسر با backtracking آن را جبران می‌کند.
 - ذخیره‌سازی IndexedDB در حالت Private/Incognito ممکن است پایدار نباشد. برنامه `navigator.storage.persist()` را درخواست می‌کند.
 - سرویس‌ورکر فقط روی HTTPS ثبت می‌شود. برای انتشار نسخه‌ی جدید مقدار `CACHE` در `public/sw.js` را تغییر دهید.
 - خارج از محدوده‌ی نسخه‌ی اول: سرور LAN، همگام‌سازی خودکار، ورود دستی محصول، قیمت/تعداد/موجودی، UID، احراز هویت، ارسال خودکار.
