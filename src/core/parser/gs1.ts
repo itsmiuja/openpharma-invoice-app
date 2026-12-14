@@ -139,6 +139,9 @@ export function normalizeGs1Input(raw: string): string {
   let s = raw.replace(/\r?\n+$/g, "").trim();
   s = s.replace(/^\][A-Za-z]\d/, ""); // مثل ]d2 یا ]C1
   s = s.replace(/<GS>/gi, GS).replace(/[\u00e8\u241d]/g, GS); // FNC1 به‌صورت متنی
+  // Leading FNC1 separators do not delimit a preceding variable-length field.
+  // Strip only this prefix; internal GS characters remain essential boundaries.
+  s = s.replace(/^\x1d+/, "");
   if (/^\(\d{2,4}\)/.test(s)) {
     // قالب انسان‌خوان (01)...(21)... → AI+value با GS بین مقادیر
     const parts = [...s.matchAll(/\((\d{2,4})\)([^(]*)/g)];
@@ -169,7 +172,7 @@ export class Gs1Engine implements BarcodeParserEngine {
   }
 
   canParse(raw: string): boolean {
-    return /^(?:\][A-Za-z]\d)?(?:\(\d{2,4}\)|\d{2})/.test(raw.trim());
+    return /^(?:\][A-Za-z]\d)?\x1d*(?:\(\d{2,4}\)|\d{2})/.test(raw.trim());
   }
 
   parse(raw: string): ParseResult {

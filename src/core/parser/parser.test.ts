@@ -21,6 +21,45 @@ describe("GS1 parser — نمونه‌های واقعی بدون جداکنند�
 });
 
 describe("GS1 parser — جداکننده GS و ترتیب‌های مختلف", () => {
+  it("نمونه‌ی واقعی با GS ابتدایی را دقیقاً با raw اصلی پردازش می‌کند", () => {
+    const raw = `${GS}010626053840138821133400083105320197091729040110405002`;
+    expect(defaultParser.parse(raw)).toEqual({
+      success: true,
+      format: "GS1",
+      gtin: "06260538401388",
+      uid: "13340008310532019709",
+      exp: "290401",
+      lot: "405002",
+      raw,
+    });
+  });
+
+  it("چند GS ابتدایی را نادیده می‌گیرد، اما raw را بدون تغییر نگه می‌دارد", () => {
+    const raw = `${GS}${GS}010626053840138821133400083105320197091729040110405002`;
+    expect(defaultParser.parse(raw)).toEqual({
+      success: true,
+      format: "GS1",
+      gtin: "06260538401388",
+      uid: "13340008310532019709",
+      exp: "290401",
+      lot: "405002",
+      raw,
+    });
+  });
+
+  it("GS داخلی بین مقدار متغیرطول و AI بعدی حفظ می‌شود", () => {
+    const raw = `01062605384013882113340008310532019709${GS}1729040110405002`;
+    expect(defaultParser.parse(raw)).toEqual({
+      success: true,
+      format: "GS1",
+      gtin: "06260538401388",
+      uid: "13340008310532019709",
+      exp: "290401",
+      lot: "405002",
+      raw,
+    });
+  });
+
   it("با GS بعد از متغیرها (سریال کوتاه)", () => {
     const raw = `0106260154601124` + `21ABC123${GS}` + `17280606` + `10LOT9`;
     const r = defaultParser.parse(raw);
@@ -70,6 +109,9 @@ describe("GS1 parser — خطاها (هیچ مقدار نامعتبری معتب
   it("بدون GTIN", () => expect(bad("17280606" + "10ABC")).toMatchObject({ success: false }));
   it("AI تکراری", () => {
     expect(bad(`0106260154601124` + `10A${GS}` + `10B`)).toMatchObject({ success: false });
+  });
+  it("مقدار نامعتبر با GS ابتدایی همچنان رد می‌شود", () => {
+    expect(bad(`${GS}0106260154601125`)).toMatchObject({ success: false, code: "INVALID_GTIN" });
   });
   it("متن دلخواه / فرمت غیر GS1", () => {
     expect(bad("hello world")).toMatchObject({ success: false, code: "UNSUPPORTED_FORMAT" });
