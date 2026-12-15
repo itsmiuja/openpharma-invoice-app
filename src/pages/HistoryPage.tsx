@@ -19,6 +19,7 @@ export function HistoryPage() {
   const inFlight = useRef(new Set<string>());
   const [sending, setSending] = useState<Set<string>>(() => new Set());
   const [messages, setMessages] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [openInvoiceId, setOpenInvoiceId] = useState<string | null>(null);
   const [managing, setManaging] = useState<{ invoice: Invoice; imageCount: number } | null>(null);
 
   const sendInvoice = async (id: string) => {
@@ -56,7 +57,14 @@ export function HistoryPage() {
         <ul className="flex flex-col gap-2">
           {data?.invoices.map((inv) => (
             <li key={inv.id} className="rounded-xl border border-slate-200 bg-white p-3">
-              <button type="button" onClick={() => navigate(`/invoice/${inv.id}`)} className="w-full text-start active:bg-slate-50">
+              <button
+                type="button"
+                aria-label={`${openInvoiceId === inv.id ? "بستن" : "بازکردن"} ابزارهای فاکتور ${toLatinDigits(inv.invoice_number) || "بدون شماره"}`}
+                aria-expanded={openInvoiceId === inv.id}
+                aria-controls={`invoice-tools-${inv.id}`}
+                onClick={() => setOpenInvoiceId((current) => current === inv.id ? null : inv.id)}
+                className="w-full text-start active:bg-slate-50"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-bold">{data.companyMap.get(inv.company_id)?.name ?? "شرکت حذف‌شده"}</span>
                   <span className="flex-none rounded-md bg-teal-50 px-2 py-0.5 text-sm text-teal-800">{toLatinDigits(inv.items.length)} ردیف</span>
@@ -67,17 +75,38 @@ export function HistoryPage() {
                   <div><dt className="text-xs text-slate-500">ثبت محموله</dt><dd>{formatJalali(inv.received_date)}</dd></div>
                 </dl>
               </button>
-              <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2 sm:gap-2">
-                <Btn variant="secondary" className="h-10 min-w-0 gap-1 px-1 text-[11px] sm:px-2 sm:text-xs" onClick={() => navigate(`/invoice/${inv.id}/gallery`)}>
-                  <Icons.camera width={15} height={15} />گالری {toLatinDigits(data.imageCounts.get(inv.id) ?? 0)}
-                </Btn>
-                <Btn className="h-10 min-w-0 gap-1 px-1 text-[11px] sm:px-2 sm:text-xs" disabled={sending.has(inv.id)} onClick={() => void sendInvoice(inv.id)}>
-                  <Icons.send width={15} height={15} />{sending.has(inv.id) ? "در حال ارسال…" : "ارسال به LAN"}
-                </Btn>
-                <Btn variant="secondary" className="h-10 min-w-0 gap-1 px-1 text-[11px] sm:px-2 sm:text-xs" onClick={() => setManaging({ invoice: inv, imageCount: data.imageCounts.get(inv.id) ?? 0 })}>
-                  <Icons.info width={15} height={15} />مدیریت فاکتور
-                </Btn>
-              </div>
+              {(() => {
+                const isOpen = openInvoiceId === inv.id;
+                const tools = [
+                  { label: "گالری تصاویر", icon: <Icons.camera width={19} height={19} />, run: () => navigate(`/invoice/${inv.id}/gallery`) },
+                  { label: "ارسال به LAN", icon: <Icons.send width={19} height={19} />, run: () => void sendInvoice(inv.id), disabled: sending.has(inv.id) },
+                  { label: "مدیریت فاکتور", icon: <Icons.info width={19} height={19} />, run: () => setManaging({ invoice: inv, imageCount: data.imageCounts.get(inv.id) ?? 0 }) },
+                  { label: "اسکن بارکدها", icon: <Icons.barcode width={19} height={19} />, run: () => navigate(`/invoice/${inv.id}`) },
+                ];
+                return <div
+                  id={`invoice-tools-${inv.id}`}
+                  role="group"
+                  aria-label={`ابزارهای فاکتور ${toLatinDigits(inv.invoice_number) || "بدون شماره"}`}
+                  aria-hidden={!isOpen}
+                  onClick={(event) => event.stopPropagation()}
+                  className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${isOpen ? "mt-3 grid-rows-[1fr] border-t border-slate-100 pt-2 opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                >
+                  <div className="min-h-0 overflow-hidden">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {tools.map((tool) => <button
+                        key={tool.label}
+                        type="button"
+                        aria-label={tool.label}
+                        title={tool.label}
+                        tabIndex={isOpen ? 0 : -1}
+                        disabled={!isOpen || tool.disabled}
+                        onClick={(event) => { event.stopPropagation(); tool.run(); }}
+                        className="flex h-11 w-11 flex-none items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 active:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                      >{tool.icon}</button>)}
+                    </div>
+                  </div>
+                </div>;
+              })()}
               {messages[inv.id] && <p role="status" className={`mt-2 text-sm ${messages[inv.id].ok ? "text-emerald-700" : "text-red-700"}`}>{messages[inv.id].text}</p>}
             </li>
           ))}
