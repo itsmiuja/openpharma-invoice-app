@@ -59,6 +59,10 @@ export class InvoiceSession {
     this.commit(ops.removeItem(this.invoice, id));
   }
 
+  setItemQuantity(id: string, quantity: number) {
+    this.commit(ops.setItemQuantity(this.invoice, id, quantity));
+  }
+
   moveItem(id: string, toIndex: number) {
     this.commit(ops.moveItem(this.invoice, id, toIndex));
   }

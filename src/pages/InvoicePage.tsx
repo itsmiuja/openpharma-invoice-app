@@ -125,7 +125,7 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
 
   const onUpdate = useCallback((id: string, p: { gtin: string; exp: string; lot: string }) => session.updateItem(id, p), [session]);
   const onRemove = useCallback((id: string) => session.removeItem(id), [session]);
-  const onMove = useCallback((id: string, to: number) => session.moveItem(id, to), [session]);
+  const onQuantityChange = useCallback((id: string, quantity: number) => session.setItemQuantity(id, quantity), [session]);
   const productName = useCallback((g: string) => products.get(normalizeGtin(g)), [products]);
 
   const company = companies.find((c) => c.id === invoice.company_id);
@@ -194,7 +194,7 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
         highlightId={highlightId}
         onUpdate={onUpdate}
         onRemove={onRemove}
-        onMove={onMove}
+        onQuantityChange={onQuantityChange}
       />
     </div>
   );

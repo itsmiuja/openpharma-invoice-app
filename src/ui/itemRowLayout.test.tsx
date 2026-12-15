@@ -12,7 +12,7 @@ describe("چیدمان سه‌طبقه کارت ردیف", () => {
     ["06260154601124", "BATCH-007", "280606"],
     ["000000000000000000001234", "LOT-" + "A".repeat(80), "EXP-" + "2".repeat(45)],
   ])("مقادیر GTIN و LOT/EXP را کامل و در بخش‌های مستقل نگه می‌دارد", (gtin, lot, exp) => {
-    render(<ItemRow item={makeItem(gtin, lot, exp)} index={0} itemCount={1} name="استامینوفن" highlight={false} onUpdate={() => {}} onRemove={() => {}} onMove={() => {}} />);
+    render(<ItemRow item={makeItem(gtin, lot, exp)} index={0} name="استامینوفن" highlight={false} onUpdate={() => {}} onRemove={() => {}} onQuantityChange={() => {}} />);
     const row = document.querySelector("[data-row-id='layout-row']")!;
     const gtinCell = row.querySelector('[data-field="gtin"]')!;
     const lotCell = row.querySelector('[data-field="lot"]')!;
@@ -30,13 +30,12 @@ describe("چیدمان سه‌طبقه کارت ردیف", () => {
     }
     expect(row.querySelectorAll(".border-t.border-slate-200")).toHaveLength(2);
     expect(screen.getByText("استامینوفن")).toBeTruthy();
-    expect(withinRowButton(row, "انتقال ردیف 1 به بالا").disabled).toBe(true);
-    expect(withinRowButton(row, "انتقال ردیف 1 به پایین").disabled).toBe(true);
+    expect(withinRowButton(row, "تعداد دریافتی ردیف 1: کاهش").disabled).toBe(true);
   });
 
   it("نام بلند زیر جداکنندهٔ دوم می‌ماند و اطلاعات ردیف‌ها را نمی‌پوشاند", () => {
     const longName = "نام کالای بسیار طولانی ".repeat(12);
-    render(<ItemRow item={makeItem("06260154601124", "LOT001", "280606")} index={0} itemCount={1} name={longName} highlight={false} onUpdate={() => {}} onRemove={() => {}} onMove={() => {}} />);
+    render(<ItemRow item={makeItem("06260154601124", "LOT001", "280606")} index={0} name={longName} highlight={false} onUpdate={() => {}} onRemove={() => {}} onQuantityChange={() => {}} />);
     const row = document.querySelector("[data-row-id='layout-row']")!;
     const nameArea = row.querySelector(".border-t.border-slate-200:last-child")!;
     expect(nameArea.className).toContain("text-center");

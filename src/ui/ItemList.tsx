@@ -10,14 +10,14 @@ export function ItemList({
   highlightId,
   onUpdate,
   onRemove,
-  onMove,
+  onQuantityChange,
 }: {
   items: InvoiceItem[];
   products: Map<string, string>;
   highlightId: string | null;
   onUpdate: (id: string, patch: { gtin: string; exp: string; lot: string }) => void;
   onRemove: (id: string) => void;
-  onMove: (id: string, toIndex: number) => void;
+  onQuantityChange: (id: string, quantity: number) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const prevLen = useRef(items.length);
@@ -50,12 +50,11 @@ export function ItemList({
               key={item.id}
               item={item}
               index={index}
-              itemCount={items.length}
               name={products.get(normalizeGtin(item.gtin))}
               highlight={highlightId === item.id}
               onUpdate={onUpdate}
               onRemove={onRemove}
-              onMove={onMove}
+              onQuantityChange={onQuantityChange}
             />
           ))}
         </ul>

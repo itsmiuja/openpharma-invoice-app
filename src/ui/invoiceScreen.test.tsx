@@ -171,58 +171,25 @@ describe("صفحه‌ی فاکتور: اسکن متوالی هم‌زمان با
     await openInvoice();
     await scan(raw(1));
     const row = rows()[0] as HTMLElement;
-    expect(within(row).getByRole("button", { name: "انتقال ردیف 1 به بالا" })).toBeTruthy();
-    expect(within(row).queryByRole("button", { name: "انتقال ردیف ۱ به بالا" })).toBeNull();
-    expect(row.querySelector("[data-row-number]")?.textContent).toBe("1");
+    expect(within(row).getByRole("spinbutton", { name: "تعداد دریافتی ردیف 1" })).toBeTruthy();
+    expect(row.querySelector('[role="spinbutton"]')?.textContent).toBe("0");
   });
 
-  it("فلش‌ها ترتیب واقعی را یک‌به‌یک تغییر می‌دهند، ابتدا/انتها را محدود می‌کنند و پس از بازگشایی حفظ می‌شوند", async () => {
+  it("تعداد با کنترل ذخیره می‌شود، پس از بازگشایی می‌ماند و چیدمان ردیف ثابت است", async () => {
     const { repos, id } = await openInvoice();
-    await scan(raw(1));
-    await scan(raw(2));
-    await scan(raw(3));
-
-    const row = (index: number) => rows()[index] as HTMLElement;
-    const expectRowNumbers = () => expect([...rows()].map((element) => element.querySelector("[data-row-number]")?.textContent)).toEqual(["1", "2", "3"]);
-    const moveUp = (index: number) => within(row(index)).getByRole("button", { name: /به بالا/ });
-    const moveDown = (index: number) => within(row(index)).getByRole("button", { name: /به پایین/ });
-    expect((moveUp(0) as HTMLButtonElement).disabled).toBe(true);
-    expect((moveDown(2) as HTMLButtonElement).disabled).toBe(true);
-
-    fireEvent.click(moveUp(2));
-    expect(row(1).querySelector('[data-field="lot"]')?.textContent).toBe("2600003");
-    expectRowNumbers();
-    fireEvent.click(moveUp(1));
-    expect(row(0).querySelector('[data-field="lot"]')?.textContent).toBe("2600003");
-    expectRowNumbers();
-    expect((moveUp(0) as HTMLButtonElement).disabled).toBe(true);
-    expect((moveDown(2) as HTMLButtonElement).disabled).toBe(true);
-
-    fireEvent.click(moveDown(0));
-    expect(row(0).querySelector('[data-field="lot"]')?.textContent).toBe("2600001");
-    expect(row(1).querySelector('[data-field="lot"]')?.textContent).toBe("2600003");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    await waitFor(async () => {
-      expect((await repos.invoices.get(id))?.items.map((item) => item.lot)).toEqual(["2600001", "2600003", "2600002"]);
-    });
-
-    // Reload-style remount: the order is reconstructed from IndexedDB.
-    cleanup();
-    render(<InvoicePage id={id} autoScan />);
-    await waitFor(() => expect(rows()).toHaveLength(3));
-    expect(row(0).querySelector('[data-field="lot"]')?.textContent).toBe("2600001");
-    expect(row(1).querySelector('[data-field="lot"]')?.textContent).toBe("2600003");
-    expect(row(2).querySelector('[data-field="lot"]')?.textContent).toBe("2600002");
-
-    // حذف از مودال پس از جابه‌جایی نیز ردیف و موقعیت‌ها را درست نگه می‌دارد.
-    fireEvent.click(within(row(0)).getByRole("button", { name: /عملیات ردیف/ }));
+    await scan(raw(1)); await scan(raw(2));
+    const first = rows()[0] as HTMLElement;
+    fireEvent.click(within(first).getByRole("button", { name: /تعداد دریافتی.*افزایش/ }));
+    fireEvent.click(within(first).getByRole("button", { name: /تعداد دریافتی.*افزایش/ }));
+    await waitFor(async () => expect((await repos.invoices.get(id))?.items[0].quantity).toBe(2));
+    expect((rows()[0] as HTMLElement).querySelector('[data-field="lot"]')?.textContent).toBe("2600001");
+    cleanup(); render(<InvoicePage id={id} autoScan />);
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(within(rows()[0] as HTMLElement).getByRole("spinbutton").getAttribute("aria-valuenow")).toBe("2");
+    fireEvent.click(within(rows()[0] as HTMLElement).getByRole("button", { name: /عملیات ردیف/ }));
     const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "حذف رکورد" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "حذف رکورد" }));
-    await waitFor(async () => {
-      const saved = await repos.invoices.get(id);
-      expect(saved?.items.map((item) => item.lot)).toEqual(["2600003", "2600002"]);
-      expect(saved?.items.map((item) => item.position)).toEqual([1, 2]);
-    });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "LOT" }), { target: { value: "UPDATED" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "ذخیره تغییرات" }));
+    await waitFor(async () => expect((await repos.invoices.get(id))?.items[0]).toMatchObject({ quantity: 2, lot: "UPDATED" }));
   });
 });
