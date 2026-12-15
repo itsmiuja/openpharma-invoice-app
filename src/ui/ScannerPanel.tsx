@@ -203,12 +203,15 @@ export function ScannerPanel({
       )}
 
       {phase === "off" && (
-        <div className="absolute inset-0 flex items-center justify-between px-3 text-white">
-          <span className="text-sm text-slate-300">دوربین خاموش است</span>
-          <Btn className="h-10" onClick={() => setWanted(true)}>
-            <Icons.camera width={18} height={18} />
-            ادامه اسکن
-          </Btn>
+        <div className="absolute inset-0 flex items-center justify-center">
+          <button
+            type="button"
+            aria-label="روشن کردن دوربین"
+            onClick={() => setWanted(true)}
+            className="flex h-12 w-12 items-center justify-center rounded-full text-white transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 active:opacity-70"
+          >
+            <Icons.camera width={24} height={24} />
+          </button>
         </div>
       )}
 
