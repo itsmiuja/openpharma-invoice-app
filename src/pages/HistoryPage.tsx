@@ -165,7 +165,7 @@ function ManageInvoiceModal({ invoice, imageCount, companies, onClose, onSaved, 
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center overflow-y-auto bg-slate-950/45 p-3 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="manage-invoice-title">
-      <section className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-4 shadow-xl">
+      <section className="modal-surface my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-4 shadow-xl">
         <h2 id="manage-invoice-title" className="mb-4 text-lg font-bold">مدیریت فاکتور {toLatinDigits(invoice.invoice_number) || "—"}</h2>
         <div className="space-y-3">
           <JalaliDateInput label="تاریخ فاکتور" value={invoiceDate} onChange={setInvoiceDate} />

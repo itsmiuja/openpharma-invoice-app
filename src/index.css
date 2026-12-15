@@ -1,27 +1,178 @@
 @import "@fontsource-variable/vazirmatn";
 @import "tailwindcss";
 
+:root {
+  color-scheme: light;
+  --app-bg: #f1f5f9;
+  --surface: #ffffff;
+  --surface-muted: #f8fafc;
+  --surface-subtle: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-strong: #1e293b;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-faint: #94a3b8;
+  --border: #e2e8f0;
+  --border-soft: #f1f5f9;
+  --border-strong: #cbd5e1;
+  --primary: #0f766e;
+  --primary-hover: #115e59;
+  --primary-subtle: #f0fdfa;
+  --primary-subtle-hover: #ccfbf1;
+  --primary-text: #115e59;
+  --focus: #0d9488;
+  --focus-ring: rgb(15 118 110 / 20%);
+  --success: #047857;
+  --success-bg: #ecfdf5;
+  --warning: #b45309;
+  --warning-bg: #fffbeb;
+  --danger: #dc2626;
+  --danger-strong: #b91c1c;
+  --danger-text: #b91c1c;
+  --danger-bg: #fef2f2;
+  --input-bg: #ffffff;
+  --input-text: #0f172a;
+  --overlay: rgb(2 6 23 / 45%);
+  --overlay-soft: rgb(2 6 23 / 40%);
+  --modal-bg: #ffffff;
+  --scrollbar: #cbd5e1;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --app-bg: #0f172a;
+  --surface: #1e293b;
+  --surface-muted: #172235;
+  --surface-subtle: #334155;
+  --text-primary: #f1f5f9;
+  --text-strong: #e2e8f0;
+  --text-secondary: #cbd5e1;
+  --text-muted: #a8b5c5;
+  --text-faint: #8493a7;
+  --border: #334155;
+  --border-soft: #263449;
+  --border-strong: #475569;
+  --primary: #0f766e;
+  --primary-hover: #0d9488;
+  --primary-subtle: #123b3b;
+  --primary-subtle-hover: #164e4a;
+  --primary-text: #99f6e4;
+  --focus: #2dd4bf;
+  --focus-ring: rgb(45 212 191 / 28%);
+  --success: #6ee7b7;
+  --success-bg: #12382f;
+  --warning: #fcd34d;
+  --warning-bg: #3c301b;
+  --danger: #f87171;
+  --danger-strong: #ef4444;
+  --danger-text: #fecaca;
+  --danger-bg: #3b2028;
+  --input-bg: #172235;
+  --input-text: #f1f5f9;
+  --overlay: rgb(2 6 23 / 68%);
+  --overlay-soft: rgb(2 6 23 / 62%);
+  --modal-bg: #1e293b;
+  --scrollbar: #475569;
+}
+
 @layer base {
   html {
     font-family: "Vazirmatn Variable", Vazirmatn, sans-serif;
     font-variant-numeric: lining-nums tabular-nums;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
-    background: #f1f5f9;
-    color: #0f172a;
+    background: var(--app-bg);
+    color: var(--text-primary);
+    color-scheme: light;
   }
+  html[data-theme="dark"] { color-scheme: dark; }
   body {
     margin: 0;
     overscroll-behavior-y: contain;
+    background: var(--app-bg);
+    color: var(--text-primary);
   }
   button,
   input,
   select {
     font: inherit;
   }
-  /* جلوگیری از زوم خودکار iOS هنگام فوکوس ورودی‌ها */
   input,
   select {
     font-size: 16px;
   }
+  input, select, textarea {
+    color: var(--input-text);
+  }
+  ::selection { background: var(--primary-subtle-hover); color: var(--text-primary); }
 }
+
+/* Semantic modal/input surfaces and overlays share the same palette tokens. */
+.modal-surface { background-color: var(--modal-bg); }
+.bg-black\/40 { background-color: var(--overlay-soft); }
+.bg-slate-950\/45 { background-color: var(--overlay); }
+input, select, textarea { background-color: var(--input-bg); }
+
+/* Semantic dark-theme bridge for the existing Tailwind palette. This keeps
+   component markup single-source while the palette remains centralized here. */
+[data-theme="dark"] .bg-white { background-color: var(--surface); }
+[data-theme="dark"] .modal-surface { background-color: var(--modal-bg); }
+[data-theme="dark"] input.bg-white,
+[data-theme="dark"] select.bg-white,
+[data-theme="dark"] textarea.bg-white { background-color: var(--input-bg); }
+[data-theme="dark"] .bg-slate-50 { background-color: var(--surface-muted); }
+[data-theme="dark"] .bg-slate-100 { background-color: var(--app-bg); }
+[data-theme="dark"] .bg-slate-200 { background-color: var(--surface-subtle); }
+[data-theme="dark"] .bg-slate-300 { background-color: #334155; }
+[data-theme="dark"] .bg-teal-50 { background-color: var(--primary-subtle); }
+[data-theme="dark"] .bg-teal-100 { background-color: var(--primary-subtle-hover); }
+[data-theme="dark"] .bg-teal-600,
+[data-theme="dark"] .bg-teal-700 { background-color: var(--primary); }
+[data-theme="dark"] .bg-teal-800 { background-color: var(--primary-hover); }
+[data-theme="dark"] .bg-red-50 { background-color: var(--danger-bg); }
+[data-theme="dark"] .bg-emerald-50 { background-color: var(--success-bg); }
+[data-theme="dark"] .bg-amber-50 { background-color: var(--warning-bg); }
+
+[data-theme="dark"] .text-slate-900 { color: var(--text-primary); }
+[data-theme="dark"] .text-slate-800 { color: var(--text-strong); }
+[data-theme="dark"] .text-slate-700 { color: var(--text-secondary); }
+[data-theme="dark"] .text-slate-600 { color: var(--text-secondary); }
+[data-theme="dark"] .text-slate-500 { color: var(--text-muted); }
+[data-theme="dark"] .text-slate-400,
+[data-theme="dark"] .text-slate-300 { color: var(--text-faint); }
+[data-theme="dark"] .text-teal-900,
+[data-theme="dark"] .text-teal-800,
+[data-theme="dark"] .text-teal-700 { color: var(--primary-text); }
+[data-theme="dark"] .text-red-700,
+[data-theme="dark"] .text-red-600 { color: var(--danger-text); }
+[data-theme="dark"] .text-emerald-700 { color: var(--success); }
+[data-theme="dark"] .text-amber-800,
+[data-theme="dark"] .text-amber-700,
+[data-theme="dark"] .text-amber-600 { color: var(--warning); }
+
+[data-theme="dark"] .border-slate-100 { border-color: var(--border-soft); }
+[data-theme="dark"] .border-slate-200 { border-color: var(--border); }
+[data-theme="dark"] .border-slate-300 { border-color: var(--border-strong); }
+[data-theme="dark"] .border-teal-100 { border-color: #285b59; }
+[data-theme="dark"] .border-teal-300 { border-color: #2dd4bf; }
+[data-theme="dark"] .border-teal-700 { border-color: var(--focus); }
+[data-theme="dark"] .border-emerald-500 { border-color: #34d399; }
+[data-theme="dark"] .divide-slate-100 > :not(:first-child) { border-color: var(--border-soft); }
+[data-theme="dark"] .ring-teal-600 { --tw-ring-color: var(--focus); }
+[data-theme="dark"] .ring-teal-700\/20 { --tw-ring-color: var(--focus-ring); }
+[data-theme="dark"] .focus\:border-teal-700:focus { border-color: var(--focus); }
+[data-theme="dark"] .focus\:ring-teal-700\/20:focus { --tw-ring-color: var(--focus-ring); }
+[data-theme="dark"] .hover\:bg-slate-50:hover,
+[data-theme="dark"] .hover\:bg-teal-50:hover { background-color: var(--primary-subtle); }
+[data-theme="dark"] .hover\:text-teal-800:hover { color: var(--primary-text); }
+[data-theme="dark"] .active\:bg-slate-50:active,
+[data-theme="dark"] .active\:bg-slate-100:active,
+[data-theme="dark"] .active\:bg-slate-200:active { background-color: var(--surface-subtle); }
+[data-theme="dark"] .active\:bg-teal-100:active { background-color: var(--primary-subtle-hover); }
+[data-theme="dark"] .active\:bg-teal-800:active,
+[data-theme="dark"] .active\:bg-red-700:active { filter: brightness(1.12); }
+[data-theme="dark"] .active\:bg-red-50:active { background-color: var(--danger-bg); }
+[data-theme="dark"] .disabled\:text-slate-400:disabled { color: var(--text-faint); }
+[data-theme="dark"] .placeholder\:text-slate-400::placeholder { color: var(--text-faint); }
+[data-theme="dark"] { scrollbar-color: var(--scrollbar) var(--app-bg); }
+[data-theme="dark"] ::-webkit-scrollbar-thumb { background-color: var(--scrollbar); }
