@@ -21,6 +21,24 @@ export function HistoryPage() {
   const [messages, setMessages] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [openInvoiceId, setOpenInvoiceId] = useState<string | null>(null);
   const [managing, setManaging] = useState<{ invoice: Invoice; imageCount: number } | null>(null);
+  const [deleting, setDeleting] = useState<{ invoice: Invoice; imageCount: number; busy: boolean; error?: string } | null>(null);
+  const deleteInFlight = useRef(false);
+
+  const confirmDeleteInvoice = async () => {
+    if (!deleting || deleteInFlight.current) return;
+    deleteInFlight.current = true;
+    setDeleting({ ...deleting, busy: true, error: undefined });
+    try {
+      await removeInvoiceById(deleting.invoice.id);
+      setOpenInvoiceId((current) => current === deleting.invoice.id ? null : current);
+      setDeleting(null);
+      reload();
+    } catch (e) {
+      setDeleting((current) => current ? { ...current, busy: false, error: e instanceof Error ? e.message : "حذف فاکتور ناموفق بود" } : null);
+    } finally {
+      deleteInFlight.current = false;
+    }
+  };
 
   const sendInvoice = async (id: string) => {
     if (inFlight.current.has(id)) return;
@@ -82,6 +100,7 @@ export function HistoryPage() {
                   { label: "ارسال به LAN", icon: <Icons.send width={19} height={19} />, run: () => void sendInvoice(inv.id), disabled: sending.has(inv.id) },
                   { label: "مدیریت فاکتور", icon: <Icons.info width={19} height={19} />, run: () => setManaging({ invoice: inv, imageCount: data.imageCounts.get(inv.id) ?? 0 }) },
                   { label: "اسکن بارکدها", icon: <Icons.barcode width={19} height={19} />, run: () => navigate(`/invoice/${inv.id}`) },
+                  { label: "حذف فاکتور", icon: <Icons.trash width={19} height={19} />, run: () => setDeleting({ invoice: inv, imageCount: data.imageCounts.get(inv.id) ?? 0, busy: false }), danger: true },
                 ];
                 return <div
                   id={`invoice-tools-${inv.id}`}
@@ -101,7 +120,7 @@ export function HistoryPage() {
                         tabIndex={isOpen ? 0 : -1}
                         disabled={!isOpen || tool.disabled}
                         onClick={(event) => { event.stopPropagation(); tool.run(); }}
-                        className="flex h-11 w-11 flex-none items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 active:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                        className={`flex h-11 w-11 flex-none items-center justify-center rounded-lg border bg-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 ${tool.danger ? "border-red-200 text-red-700 hover:border-red-300 hover:bg-red-50 hover:text-red-800 active:bg-red-100 focus-visible:ring-red-600 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950" : "border-slate-200 text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 active:bg-teal-100 focus-visible:ring-teal-600"}`}
                       >{tool.icon}</button>)}
                     </div>
                   </div>
@@ -115,18 +134,44 @@ export function HistoryPage() {
       <div className="flex-none border-t border-slate-200 bg-white p-2">
         <Btn className="h-12 w-full" onClick={() => navigate("/invoice/new")}><Icons.plus width={20} height={20} />فاکتور جدید</Btn>
       </div>
-      {managing && <ManageInvoiceModal invoice={managing.invoice} imageCount={managing.imageCount} companies={data?.companies ?? []} onClose={() => setManaging(null)} onSaved={() => { setManaging(null); reload(); }} onDeleted={() => { setManaging(null); reload(); }} />}
+      {managing && <ManageInvoiceModal invoice={managing.invoice} companies={data?.companies ?? []} onClose={() => setManaging(null)} onSaved={() => { setManaging(null); reload(); }} />}
+      {deleting && <ConfirmModal
+        title="تأیید حذف فاکتور"
+        message={`فاکتور ${toLatinDigits(deleting.invoice.invoice_number) || "—"} متعلق به ${data?.companyMap.get(deleting.invoice.company_id)?.name ?? "شرکت حذف‌شده"} و تمام ${toLatinDigits(deleting.invoice.items.length)} ردیف آن برای همیشه حذف می‌شوند. ${toLatinDigits(deleting.imageCount)} تصویر وابسته نیز حذف خواهند شد. این عملیات قابل بازگشت نیست.`}
+        confirmText={deleting.busy ? "در حال حذف…" : "حذف فاکتور و ردیف‌ها"}
+        onConfirm={() => void confirmDeleteInvoice()}
+        onCancel={() => { if (!deleting.busy) setDeleting(null); }}
+      />}
+      {deleting?.error && <div role="alert" className="fixed inset-x-4 bottom-4 z-[60] rounded-lg bg-red-50 p-3 text-sm text-red-800 shadow-lg">{deleting.error}</div>}
     </div>
   );
 }
 
-function ManageInvoiceModal({ invoice, imageCount, companies, onClose, onSaved, onDeleted }: { invoice: Invoice; imageCount: number; companies: Company[]; onClose: () => void; onSaved: () => void; onDeleted: () => void }) {
+async function removeInvoiceById(invoiceId: string): Promise<void> {
+  const repos = getRepos();
+  if (typeof BroadcastChannel !== "undefined") {
+    const channel = new BroadcastChannel("openpharma-invoices");
+    await new Promise<void>((resolve) => {
+      const timeout = window.setTimeout(resolve, 150);
+      channel.onmessage = (event: MessageEvent) => {
+        if (event.data?.type === "ready" && event.data.id === invoiceId) {
+          clearTimeout(timeout);
+          resolve();
+        }
+      };
+      channel.postMessage({ type: "deleting", id: invoiceId });
+    });
+    channel.close();
+  }
+  await repos.invoices.remove(invoiceId);
+}
+
+function ManageInvoiceModal({ invoice, companies, onClose, onSaved }: { invoice: Invoice; companies: Company[]; onClose: () => void; onSaved: () => void }) {
   const repos = getRepos();
   const [invoiceNumber, setInvoiceNumber] = useState(invoice.invoice_number);
   const [invoiceDate, setInvoiceDate] = useState(invoice.invoice_date);
   const [receivedDate, setReceivedDate] = useState(invoice.received_date);
   const [companyId, setCompanyId] = useState(invoice.company_id);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -139,28 +184,6 @@ function ManageInvoiceModal({ invoice, imageCount, companies, onClose, onSaved, 
       onSaved();
     } catch (e) { setError(e instanceof Error ? e.message : "ذخیره تغییرات ناموفق بود"); }
     finally { setBusy(false); }
-  };
-
-  const remove = async () => {
-    setBusy(true); setError(null);
-    try {
-      if (typeof BroadcastChannel !== "undefined") {
-        const channel = new BroadcastChannel("openpharma-invoices");
-        await new Promise<void>((resolve) => {
-          const timeout = window.setTimeout(resolve, 150);
-          channel.onmessage = (event: MessageEvent) => {
-            if (event.data?.type === "ready" && event.data.id === invoice.id) {
-              clearTimeout(timeout);
-              resolve();
-            }
-          };
-          channel.postMessage({ type: "deleting", id: invoice.id });
-        });
-        channel.close();
-      }
-      await repos.invoices.remove(invoice.id);
-      onDeleted();
-    } catch (e) { setError(e instanceof Error ? e.message : "حذف فاکتور ناموفق بود"); setBusy(false); }
   };
 
   return (
@@ -177,10 +200,8 @@ function ManageInvoiceModal({ invoice, imageCount, companies, onClose, onSaved, 
             <Btn disabled={busy || !companyId} onClick={() => void save()}>ذخیره</Btn>
             <Btn variant="secondary" disabled={busy} onClick={onClose}>لغو</Btn>
           </div>
-          <Btn variant="secondary" className="w-full text-red-700" disabled={busy} onClick={() => setConfirmDelete(true)}><Icons.trash width={17} height={17} />حذف فاکتور</Btn>
         </div>
       </section>
-      {confirmDelete && <ConfirmModal title="تأیید حذف فاکتور" message={`فاکتور ${toLatinDigits(invoice.invoice_number) || "—"} متعلق به ${companies.find((company) => company.id === invoice.company_id)?.name ?? "شرکت حذف‌شده"} و تمام ${toLatinDigits(invoice.items.length)} ردیف آن برای همیشه حذف می‌شوند. ${toLatinDigits(imageCount)} تصویر وابسته نیز حذف خواهند شد. این عملیات قابل بازگشت نیست.`} confirmText="حذف فاکتور و ردیف‌ها" onConfirm={() => void remove()} onCancel={() => setConfirmDelete(false)} />}
     </div>
   );
 }
