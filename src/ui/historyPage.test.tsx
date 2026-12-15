@@ -115,23 +115,40 @@ describe("ارسال فاکتور از فهرست", () => {
     expect(await screen.findByText("MANAGE-NEW")).toBeTruthy();
   });
 
-  it("با تأیید حذف، فاکتور و ردیف‌های جاسازی‌شده حذف و کارت از فهرست خارج می‌شود", async () => {
+  it("حذف از نوار ابزار فقط همان فاکتور را پس از تأیید حذف می‌کند و کارت باز می‌ماند", async () => {
     const repos = getRepos();
     const company = { id: "delete-company", code: "D1", name: "شرکت حذف" };
     await repos.companies.update(company);
     const invoice = createInvoice({ invoice_date: "2026-12-14", received_date: "2026-12-14", company_id: company.id, invoice_number: "DELETE-ME" });
     invoice.items = [{ id: "delete-row", gtin: "123", exp: "", lot: "LOT", position: 1 }];
+    const other = createInvoice({ invoice_date: "2026-12-14", received_date: "2026-12-14", company_id: company.id, invoice_number: "KEEP-ME" });
     await repos.invoices.put(invoice);
+    await repos.invoices.put(other);
     render(<HistoryPage />);
     const card = (await screen.findByText("DELETE-ME")).closest("li")!;
     fireEvent.click(within(card).getByRole("button", { name: /بازکردن ابزارهای فاکتور DELETE-ME/ }));
+    const toggle = within(card).getByRole("button", { name: /بستن ابزارهای فاکتور DELETE-ME/ });
+    expect(within(card).getByRole("button", { name: "حذف فاکتور" })).toBeTruthy();
     fireEvent.click(within(card).getByRole("button", { name: "مدیریت فاکتور" }));
     const edit = await screen.findByRole("dialog", { name: /مدیریت فاکتور/ });
-    fireEvent.click(within(edit).getByRole("button", { name: "حذف فاکتور" }));
-    expect(screen.getByText(/تمام 1 ردیف آن برای همیشه حذف می‌شوند/)).toBeTruthy();
+    expect(within(edit).queryByRole("button", { name: "حذف فاکتور" })).toBeNull();
+    fireEvent.click(within(edit).getByRole("button", { name: "لغو" }));
+
+    fireEvent.click(within(card).getByRole("button", { name: "حذف فاکتور" }));
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("dialog", { name: "تأیید حذف فاکتور" })).toBeTruthy();
+    expect(screen.getAllByText(/DELETE-ME/)).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "انصراف" }));
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(await repos.invoices.get(invoice.id)).toBeTruthy();
+
+    fireEvent.click(within(card).getByRole("button", { name: "حذف فاکتور" }));
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "حذف فاکتور و ردیف‌ها" }));
     await waitFor(async () => expect(await repos.invoices.get(invoice.id)).toBeUndefined());
     await waitFor(() => expect(screen.queryByText("DELETE-ME")).toBeNull());
+    expect(await repos.invoices.get(other.id)).toBeTruthy();
+    expect(screen.getByText("KEEP-ME")).toBeTruthy();
   });
 
   it("خطای LAN را روی همان کارت نشان می‌دهد", async () => {
