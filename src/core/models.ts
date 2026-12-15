@@ -39,6 +39,17 @@ export interface Invoice {
   updated_at: number;
 }
 
+/** سند تصویری پیوست‌شده به خود فاکتور؛ مستقل از ردیف‌های کالا */
+export interface InvoiceImage {
+  id: string;
+  invoice_id: string;
+  blob: Blob;
+  created_at: number;
+  mime_type: string;
+  size: number;
+  file_name: string | null;
+}
+
 export interface LanSettings {
   protocol: "http" | "https";
   host: string;

@@ -13,12 +13,13 @@ export function HistoryPage() {
   const repos = getRepos();
   const { data, loading, error, reload } = useAsync(async () => {
     const [invoices, companies] = await Promise.all([repos.invoices.list(), repos.companies.list()]);
-    return { invoices, companies, companyMap: new Map(companies.map((c) => [c.id, c])) };
+    const imageCounts = await Promise.all(invoices.map(async (invoice) => [invoice.id, await repos.invoiceImages.countByInvoice(invoice.id)] as const));
+    return { invoices, companies, companyMap: new Map(companies.map((c) => [c.id, c])), imageCounts: new Map(imageCounts) };
   }, []);
   const inFlight = useRef(new Set<string>());
   const [sending, setSending] = useState<Set<string>>(() => new Set());
   const [messages, setMessages] = useState<Record<string, { ok: boolean; text: string }>>({});
-  const [managing, setManaging] = useState<Invoice | null>(null);
+  const [managing, setManaging] = useState<{ invoice: Invoice; imageCount: number } | null>(null);
 
   const sendInvoice = async (id: string) => {
     if (inFlight.current.has(id)) return;
@@ -66,12 +67,15 @@ export function HistoryPage() {
                   <div><dt className="text-xs text-slate-500">ثبت محموله</dt><dd>{formatJalali(inv.received_date)}</dd></div>
                 </dl>
               </button>
-              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
-                <Btn className="h-10 px-2 text-sm" disabled={sending.has(inv.id)} onClick={() => void sendInvoice(inv.id)}>
-                  <Icons.send width={17} height={17} />{sending.has(inv.id) ? "در حال ارسال…" : "ارسال به LAN"}
+              <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2 sm:gap-2">
+                <Btn variant="secondary" className="h-10 min-w-0 gap-1 px-1 text-[11px] sm:px-2 sm:text-xs" onClick={() => navigate(`/invoice/${inv.id}/gallery`)}>
+                  <Icons.camera width={15} height={15} />گالری {toLatinDigits(data.imageCounts.get(inv.id) ?? 0)}
                 </Btn>
-                <Btn variant="secondary" className="h-10 px-2 text-sm" onClick={() => setManaging(inv)}>
-                  <Icons.info width={17} height={17} />مدیریت فاکتور
+                <Btn className="h-10 min-w-0 gap-1 px-1 text-[11px] sm:px-2 sm:text-xs" disabled={sending.has(inv.id)} onClick={() => void sendInvoice(inv.id)}>
+                  <Icons.send width={15} height={15} />{sending.has(inv.id) ? "در حال ارسال…" : "ارسال به LAN"}
+                </Btn>
+                <Btn variant="secondary" className="h-10 min-w-0 gap-1 px-1 text-[11px] sm:px-2 sm:text-xs" onClick={() => setManaging({ invoice: inv, imageCount: data.imageCounts.get(inv.id) ?? 0 })}>
+                  <Icons.info width={15} height={15} />مدیریت فاکتور
                 </Btn>
               </div>
               {messages[inv.id] && <p role="status" className={`mt-2 text-sm ${messages[inv.id].ok ? "text-emerald-700" : "text-red-700"}`}>{messages[inv.id].text}</p>}
@@ -82,12 +86,12 @@ export function HistoryPage() {
       <div className="flex-none border-t border-slate-200 bg-white p-2">
         <Btn className="h-12 w-full" onClick={() => navigate("/invoice/new")}><Icons.plus width={20} height={20} />فاکتور جدید</Btn>
       </div>
-      {managing && <ManageInvoiceModal invoice={managing} companies={data?.companies ?? []} onClose={() => setManaging(null)} onSaved={() => { setManaging(null); reload(); }} onDeleted={() => { setManaging(null); reload(); }} />}
+      {managing && <ManageInvoiceModal invoice={managing.invoice} imageCount={managing.imageCount} companies={data?.companies ?? []} onClose={() => setManaging(null)} onSaved={() => { setManaging(null); reload(); }} onDeleted={() => { setManaging(null); reload(); }} />}
     </div>
   );
 }
 
-function ManageInvoiceModal({ invoice, companies, onClose, onSaved, onDeleted }: { invoice: Invoice; companies: Company[]; onClose: () => void; onSaved: () => void; onDeleted: () => void }) {
+function ManageInvoiceModal({ invoice, imageCount, companies, onClose, onSaved, onDeleted }: { invoice: Invoice; imageCount: number; companies: Company[]; onClose: () => void; onSaved: () => void; onDeleted: () => void }) {
   const repos = getRepos();
   const [invoiceNumber, setInvoiceNumber] = useState(invoice.invoice_number);
   const [invoiceDate, setInvoiceDate] = useState(invoice.invoice_date);
@@ -147,7 +151,7 @@ function ManageInvoiceModal({ invoice, companies, onClose, onSaved, onDeleted }:
           <Btn variant="secondary" className="w-full text-red-700" disabled={busy} onClick={() => setConfirmDelete(true)}><Icons.trash width={17} height={17} />حذف فاکتور</Btn>
         </div>
       </section>
-      {confirmDelete && <ConfirmModal title="تأیید حذف فاکتور" message={`فاکتور ${toLatinDigits(invoice.invoice_number) || "—"} متعلق به ${companies.find((company) => company.id === invoice.company_id)?.name ?? "شرکت حذف‌شده"} و تمام ${toLatinDigits(invoice.items.length)} ردیف آن برای همیشه حذف می‌شوند. این عملیات قابل بازگشت نیست.`} confirmText="حذف فاکتور و ردیف‌ها" onConfirm={() => void remove()} onCancel={() => setConfirmDelete(false)} />}
+      {confirmDelete && <ConfirmModal title="تأیید حذف فاکتور" message={`فاکتور ${toLatinDigits(invoice.invoice_number) || "—"} متعلق به ${companies.find((company) => company.id === invoice.company_id)?.name ?? "شرکت حذف‌شده"} و تمام ${toLatinDigits(invoice.items.length)} ردیف آن برای همیشه حذف می‌شوند. ${toLatinDigits(imageCount)} تصویر وابسته نیز حذف خواهند شد. این عملیات قابل بازگشت نیست.`} confirmText="حذف فاکتور و ردیف‌ها" onConfirm={() => void remove()} onCancel={() => setConfirmDelete(false)} />}
     </div>
   );
 }
