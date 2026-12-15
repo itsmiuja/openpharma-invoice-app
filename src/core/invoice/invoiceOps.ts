@@ -42,6 +42,7 @@ export function addItem(inv: Invoice, data: ItemData): { invoice: Invoice; item:
     exp: data.exp,
     lot: data.lot,
     position: inv.items.length + 1,
+    quantity: 0,
   };
   return { invoice: touch(inv, { items: [...inv.items, item] }), item };
 }
@@ -49,6 +50,14 @@ export function addItem(inv: Invoice, data: ItemData): { invoice: Invoice; item:
 export function updateItem(inv: Invoice, id: string, patch: Partial<ItemData>): Invoice {
   if (!inv.items.some((i) => i.id === id)) return inv;
   return touch(inv, { items: inv.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) });
+}
+
+export function setItemQuantity(inv: Invoice, id: string, quantity: number): Invoice {
+  const item = inv.items.find((i) => i.id === id);
+  if (!item) return inv;
+  const safeQuantity = Number.isFinite(quantity) ? Math.max(0, Math.floor(quantity)) : 0;
+  if ((item.quantity ?? 0) === safeQuantity) return inv;
+  return touch(inv, { items: inv.items.map((i) => i.id === id ? { ...i, quantity: safeQuantity } : i) });
 }
 
 export function removeItem(inv: Invoice, id: string): Invoice {

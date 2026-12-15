@@ -24,6 +24,8 @@ export interface InvoiceItem {
   lot: string;
   /** ترتیب ردیف، از ۱ */
   position: number;
+  /** تعداد دریافتی؛ رکوردهای قدیمی ممکن است فاقد این فیلد باشند */
+  quantity?: number;
 }
 
 export interface Invoice {

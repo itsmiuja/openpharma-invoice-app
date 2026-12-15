@@ -138,7 +138,7 @@ describe("اسکن متوالی", () => {
     expect(saved?.items).toHaveLength(25);
     expect(saved?.items[3]).toMatchObject({ gtin: "06260154601124", exp: "280606", lot: "2600003", position: 4 });
     expect(JSON.stringify(saved)).not.toMatch(/uid|1000000000000000000/i);
-    expect(Object.keys(saved!.items[0]).sort()).toEqual(["exp", "gtin", "id", "lot", "position"]);
+    expect(Object.keys(saved!.items[0]).sort()).toEqual(["exp", "gtin", "id", "lot", "position", "quantity"]);
   });
 
   it("فریم‌های تکراری یک بسته در دید دوربین یک ردیف می‌سازد، پس از دورشدن دوباره ثبت می‌شود", () => {
@@ -178,6 +178,7 @@ describe("ارسال به LAN", () => {
     const s = new InvoiceSession(createIndexedDbRepositories(dbName).invoices, createInvoice(meta()));
     s.addItem({ gtin: "06260154601124", exp: "280606", lot: "2600016" });
     s.addItem({ gtin: "06260574300867", exp: "", lot: "" });
+    s.setItemQuantity(s.getSnapshot().items[0].id, 7);
     const p = buildInvoicePayload(s.getSnapshot(), company, new Date("2026-01-01T00:00:00Z"));
     expect(p).toMatchObject({
       invoice_number: "12345",
@@ -186,8 +187,8 @@ describe("ارسال به LAN", () => {
       company: { code: "0100", name: "پخش" },
     });
     expect(p.items).toEqual([
-      { position: 1, gtin: "06260154601124", exp: "280606", lot: "2600016" },
-      { position: 2, gtin: "06260574300867", exp: null, lot: null },
+      { position: 1, gtin: "06260154601124", exp: "280606", lot: "2600016", quantity: 7 },
+      { position: 2, gtin: "06260574300867", exp: null, lot: null, quantity: 0 },
     ]);
     expect(JSON.stringify(p).toLowerCase()).not.toContain("uid");
   });

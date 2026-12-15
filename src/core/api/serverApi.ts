@@ -17,7 +17,7 @@ export interface InvoicePayload {
   invoice_date: string;
   received_date: string;
   company: { code: string; name: string };
-  items: Array<{ position: number; gtin: string; exp: string | null; lot: string | null }>;
+  items: Array<{ position: number; gtin: string; exp: string | null; lot: string | null; quantity: number }>;
   sent_at: string;
 }
 
@@ -64,6 +64,7 @@ export function buildInvoicePayload(invoice: Invoice, company: Company, now: Dat
       gtin: i.gtin,
       exp: i.exp === "" ? null : i.exp,
       lot: i.lot === "" ? null : i.lot,
+      quantity: Math.max(0, i.quantity ?? 0),
     })),
     sent_at: now.toISOString(),
   };

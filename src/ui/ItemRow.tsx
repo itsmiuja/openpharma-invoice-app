@@ -3,21 +3,21 @@ import type { InvoiceItem } from "../core/models";
 import { cleanCodeInput, toLatinDigits, validateGtinInput } from "../core/gtin";
 import { cn } from "../utils/cn";
 import { Icons, inputCls } from "./kit";
+import { QuantityControl } from "./QuantityControl";
 
 export const NOT_FOUND_TEXT = "کالا در جدول محصولات پیدا نشد";
 
 interface Props {
   item: InvoiceItem;
   index: number;
-  itemCount: number;
   name: string | undefined;
   highlight: boolean;
   onUpdate: (id: string, patch: { gtin: string; exp: string; lot: string }) => void;
   onRemove: (id: string) => void;
-  onMove: (id: string, toIndex: number) => void;
+  onQuantityChange: (id: string, quantity: number) => void;
 }
 
-function ItemRowImpl({ item, index, itemCount, name, highlight, onUpdate, onRemove, onMove }: Props) {
+function ItemRowImpl({ item, index, name, highlight, onUpdate, onRemove, onQuantityChange }: Props) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [draft, setDraft] = useState({ gtin: item.gtin, exp: item.exp, lot: item.lot });
@@ -60,33 +60,7 @@ function ItemRowImpl({ item, index, itemCount, name, highlight, onUpdate, onRemo
       data-row-id={item.id}
       className={cn("relative flex overflow-hidden rounded-lg border bg-white", highlight ? "border-emerald-500 bg-emerald-50" : "border-slate-200")}
     >
-      <div className="flex w-12 flex-none flex-col items-center justify-center gap-1 border-e border-slate-100 bg-slate-50 py-1">
-        <button
-          type="button"
-          aria-label={`انتقال ردیف ${toLatinDigits(item.position)} به بالا`}
-          disabled={index === 0}
-          onClick={() => onMove(item.id, index - 1)}
-          className="flex h-11 w-11 items-center justify-center rounded-md text-xl leading-none text-slate-600 enabled:active:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-300"
-        >
-          ↑
-        </button>
-        <span
-          data-row-number
-          aria-label={`شماره ردیف ${toLatinDigits(index + 1)}`}
-          className="flex h-8 w-11 flex-none items-center justify-center text-sm font-semibold tabular-nums text-slate-700"
-        >
-          {toLatinDigits(index + 1)}
-        </span>
-        <button
-          type="button"
-          aria-label={`انتقال ردیف ${toLatinDigits(item.position)} به پایین`}
-          disabled={index === itemCount - 1}
-          onClick={() => onMove(item.id, index + 1)}
-          className="flex h-11 w-11 items-center justify-center rounded-md text-xl leading-none text-slate-600 enabled:active:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-300"
-        >
-          ↓
-        </button>
-      </div>
+      <QuantityControl value={item.quantity ?? 0} onChange={(quantity) => onQuantityChange(item.id, quantity)} label={`تعداد دریافتی ردیف ${toLatinDigits(index + 1)}`} />
 
       <div className="min-w-0 flex-1">
         <div className="px-2 py-1.5 sm:px-3">
