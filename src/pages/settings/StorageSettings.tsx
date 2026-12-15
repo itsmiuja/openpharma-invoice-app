@@ -14,6 +14,10 @@ function estimateLabel(value: PartialEstimate): string {
   if (value.bytes == null) return value.note ?? "غیرقابل اندازه‌گیری دقیق";
   return `${formatBytes(value.bytes)}${value.status === "partial" ? " (حداقل تخمینی)" : " (تخمینی)"}`;
 }
+function imageBytesLabel(value: PartialEstimate): string {
+  if (value.bytes == null) return value.note ?? "قابل اندازه‌گیری نیست";
+  return `${formatBytes(value.bytes)}${value.status === "partial" ? " (حداقل اندازهٔ Blobها)" : " (اندازهٔ Blobها)"}`;
+}
 
 export function StorageSettings() {
   const [snapshot, setSnapshot] = useState<StorageSnapshot | null>(null);
@@ -91,7 +95,8 @@ export function StorageSettings() {
               <table className="w-full min-w-[32rem] text-start text-sm">
                 <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-3 py-2">بخش</th><th className="px-3 py-2">میزان مصرف</th><th className="px-3 py-2">توضیحات</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
-                  <tr><th className="px-3 py-2 font-medium">IndexedDB</th><td className="px-3 py-2 tabular-nums" dir="ltr">{estimateLabel(snapshot.indexedDb)}</td><td className="px-3 py-2 text-xs text-slate-500">فاکتورها، رکوردها و محصولات؛ Blobها با اندازهٔ واقعی</td></tr>
+                  <tr><th className="px-3 py-2 font-medium">IndexedDB</th><td className="px-3 py-2 tabular-nums" dir="ltr">{estimateLabel(snapshot.indexedDb)}</td><td className="px-3 py-2 text-xs text-slate-500">فاکتورها، رکوردها و محصولات؛ تخمین ساختاری</td></tr>
+                  <tr><th className="px-3 py-2 font-medium">تصاویر فاکتورها</th><td className="px-3 py-2 tabular-nums" dir="ltr">{imageBytesLabel(snapshot.invoiceImages)}</td><td className="px-3 py-2 text-xs text-slate-500">حجم واقعی Blobها؛ زیرمجموعهٔ IndexedDB و در جمع دوباره‌شماری نمی‌شود</td></tr>
                   <tr><th className="px-3 py-2 font-medium">Cache Storage</th><td className="px-3 py-2 tabular-nums" dir="ltr">{estimateLabel(snapshot.cache)}</td><td className="px-3 py-2 text-xs text-slate-500">جمع اندازهٔ بدنهٔ Responseهای کش‌شده</td></tr>
                   <tr><th className="px-3 py-2 font-medium">LocalStorage</th><td className="px-3 py-2 tabular-nums" dir="ltr">{estimateLabel(snapshot.localStorage)}</td><td className="px-3 py-2 text-xs text-slate-500">طول کلیدها و مقادیر متنی، تخمینی</td></tr>
                   <tr><th className="px-3 py-2 font-medium">سایر داده‌های Origin</th><td className="px-3 py-2 tabular-nums" dir="ltr">{residual == null ? "قابل تفکیک دقیق نیست" : `${formatBytes(residual)} (باقیماندهٔ تقریبی)`}</td><td className="px-3 py-2 text-xs text-slate-500">باقیمانده شامل اختلاف روش‌های تخمین نیز می‌شود</td></tr>

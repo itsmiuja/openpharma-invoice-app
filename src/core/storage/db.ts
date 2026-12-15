@@ -1,12 +1,13 @@
 /** پوشش نازک و بدون وابستگی روی IndexedDB */
 
 export const DB_NAME = "pharmacy-invoice-db";
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export const STORES = {
   companies: "companies",
   products: "products",
   invoices: "invoices",
+  invoiceImages: "invoiceImages",
   settings: "settings",
 } as const;
 
@@ -32,6 +33,11 @@ export function openAppDb(name: string = DB_NAME): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORES.settings)) {
         db.createObjectStore(STORES.settings, { keyPath: "key" });
+      }
+      if (!db.objectStoreNames.contains(STORES.invoiceImages)) {
+        const images = db.createObjectStore(STORES.invoiceImages, { keyPath: "id" });
+        images.createIndex("invoice_id", "invoice_id", { unique: false });
+        images.createIndex("invoice_id_created_at", ["invoice_id", "created_at"], { unique: false });
       }
     };
     req.onsuccess = () => resolve(req.result);

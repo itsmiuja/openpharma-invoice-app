@@ -4,6 +4,7 @@ import { cn } from "./utils/cn";
 import { HistoryPage } from "./pages/HistoryPage";
 import { NewInvoicePage } from "./pages/NewInvoicePage";
 import { InvoicePage } from "./pages/InvoicePage";
+import { InvoiceGalleryPage } from "./pages/InvoiceGalleryPage";
 import { CompaniesPage } from "./pages/CompaniesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -17,6 +18,8 @@ export default function App() {
   const { path, query } = useRoute();
 
   if (path === "/invoice/new") return <NewInvoicePage />;
+  const gallery = /^\/invoice\/([^/]+)\/gallery$/.exec(path);
+  if (gallery) return <InvoiceGalleryPage id={decodeURIComponent(gallery[1])} />;
   const m = /^\/invoice\/([^/]+)$/.exec(path);
   if (m) return <InvoicePage id={decodeURIComponent(m[1])} autoScan={query.get("scan") === "1"} />;
 

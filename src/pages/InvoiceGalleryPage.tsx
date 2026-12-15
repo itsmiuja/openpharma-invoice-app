@@ -1,0 +1,199 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Invoice, InvoiceImage } from "../core/models";
+import { newId } from "../core/models";
+import { getRepos } from "../core/services";
+import { formatJalali } from "../core/dates";
+import { toLatinDigits } from "../core/gtin";
+import { navigate } from "../app/router";
+import { Btn, ConfirmModal, Icons, PageHeader } from "../ui/kit";
+
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+function formatImageSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${numberFormat.format(bytes / 1024)} KB`;
+  return `${numberFormat.format(bytes / (1024 * 1024))} MB`;
+}
+
+export function InvoiceGalleryPage({ id }: { id: string }) {
+  const repos = getRepos();
+  const [invoice, setInvoice] = useState<Invoice | null>(null);
+  const [images, setImages] = useState<InvoiceImage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<InvoiceImage | null>(null);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [zoomed, setZoomed] = useState(false);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const current = await repos.invoices.get(id);
+      if (!current) {
+        setInvoice(null);
+        setImages([]);
+        return;
+      }
+      const attachedImages = await repos.invoiceImages.listByInvoice(id);
+      setInvoice(current);
+      setImages(attachedImages);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "خواندن گالری ناموفق بود");
+    } finally {
+      setLoading(false);
+    }
+  }, [id, repos]);
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const [objectUrls, setObjectUrls] = useState<Map<string, string>>(() => new Map());
+  useEffect(() => {
+    const urls = new Map(images.map((image) => [image.id, URL.createObjectURL(image.blob)]));
+    setObjectUrls(urls);
+    return () => { urls.forEach((url) => URL.revokeObjectURL(url)); };
+  }, [images]);
+
+  useEffect(() => {
+    if (viewerIndex == null) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setViewerIndex(null);
+      else if (event.key === "ArrowRight") setViewerIndex((index) => index == null ? null : Math.max(0, index - 1));
+      else if (event.key === "ArrowLeft") setViewerIndex((index) => index == null ? null : Math.min(images.length - 1, index + 1));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [images.length, viewerIndex]);
+
+  const addFiles = async (fileList: FileList | null) => {
+    const files = Array.from(fileList ?? []);
+    if (!files.length) return;
+    setAdding(true);
+    setMessage(null);
+    let saved = 0;
+    const issues: string[] = [];
+    for (const file of files) {
+      if (!file.type.startsWith("image/") || file.size === 0) {
+        issues.push(`${file.name || "فایل انتخاب‌شده"}: فایل تصویر معتبر نیست`);
+        continue;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        issues.push(`${file.name || "تصویر"}: حجم بیشتر از 20 MB است`);
+        continue;
+      }
+      const record: InvoiceImage = {
+        id: newId("image"),
+        invoice_id: id,
+        blob: file,
+        created_at: Date.now(),
+        mime_type: file.type,
+        size: file.size,
+        file_name: file.name || null,
+      };
+      try {
+        await repos.invoiceImages.add(record);
+        saved++;
+      } catch (cause) {
+        const name = cause instanceof DOMException && cause.name === "QuotaExceededError"
+          ? "فضای ذخیره‌سازی مرورگر کافی نیست؛ تصویر ذخیره نشد"
+          : "ذخیرهٔ تصویر در حافظهٔ محلی ناموفق بود";
+        issues.push(name);
+      }
+    }
+    if (saved) await refresh();
+    setMessage(issues.length ? `${saved ? `${toLatinDigits(saved)} تصویر ذخیره شد. ` : ""}${issues.join("؛ ")}` : `${toLatinDigits(saved)} تصویر به گالری اضافه شد`);
+    setAdding(false);
+    setChooserOpen(false);
+  };
+
+  const removeImage = async () => {
+    if (!deleteTarget) return;
+    const removedIndex = images.findIndex((image) => image.id === deleteTarget.id);
+    try {
+      await repos.invoiceImages.remove(deleteTarget.id);
+      setImages((current) => current.filter((image) => image.id !== deleteTarget.id));
+      setViewerIndex((current) => {
+        if (current == null) return null;
+        if (current === removedIndex) return images.length <= 1 ? null : Math.min(removedIndex, images.length - 2);
+        return current > removedIndex ? current - 1 : current;
+      });
+      setMessage("تصویر حذف شد");
+    } catch {
+      setMessage("حذف تصویر ناموفق بود؛ اطلاعات دیگر تغییر نکردند");
+    } finally {
+      setDeleteTarget(null);
+    }
+  };
+
+  if (loading && !invoice) return <div className="flex h-dvh items-center justify-center text-slate-500">در حال بارگذاری گالری…</div>;
+  if (!invoice) return (
+    <div className="flex h-dvh flex-col bg-slate-50">
+      <PageHeader title="گالری فاکتور" actions={<button type="button" aria-label="بازگشت به فهرست فاکتورها" onClick={() => navigate("/")} className="flex h-11 w-11 items-center justify-center rounded-lg"><Icons.back /></button>} />
+      <p className="p-6 text-center text-slate-600">فاکتور پیدا نشد یا حذف شده است.</p>
+    </div>
+  );
+
+  const totalBytes = images.reduce((sum, image) => sum + image.size, 0);
+  const activeImage = viewerIndex == null ? null : images[viewerIndex] ?? null;
+
+  return (
+    <div className="flex h-dvh flex-col bg-slate-50">
+      <header className="flex min-h-14 flex-none items-center gap-2 border-b border-slate-200 bg-white px-2 sm:px-4">
+        <button type="button" aria-label="بازگشت به فهرست فاکتورها" onClick={() => navigate("/")} className="flex h-11 w-11 flex-none items-center justify-center rounded-lg text-slate-700 active:bg-slate-100"><Icons.back /></button>
+        <div className="min-w-0 flex-1 leading-tight">
+          <h1 className="font-bold">گالری فاکتور</h1>
+          <p className="truncate text-xs text-slate-500">فاکتور {toLatinDigits(invoice.invoice_number) || invoice.id}</p>
+        </div>
+        <Btn className="h-10 flex-none px-3 text-sm" disabled={adding} onClick={() => setChooserOpen((open) => !open)}><Icons.plus width={17} height={17} />افزودن تصویر</Btn>
+      </header>
+
+      <main className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
+        <input ref={cameraInput} className="hidden" type="file" accept="image/*" capture="environment" aria-label="عکس گرفتن با دوربین" onChange={(event) => { void addFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
+        <input ref={fileInput} className="hidden" type="file" accept="image/*" multiple aria-label="انتخاب تصاویر از دستگاه" onChange={(event) => { void addFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
+        {chooserOpen && <section className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-teal-100 bg-white p-3" aria-label="روش افزودن تصویر">
+          <span className="me-1 text-sm font-medium">روش افزودن:</span>
+          <Btn variant="secondary" className="h-10 px-3 text-sm" disabled={adding} onClick={() => cameraInput.current?.click()}><Icons.camera width={17} height={17} />گرفتن عکس با دوربین</Btn>
+          <Btn variant="secondary" className="h-10 px-3 text-sm" disabled={adding} onClick={() => fileInput.current?.click()}>انتخاب از فایل‌ها</Btn>
+        </section>}
+        {adding && <p role="status" className="mb-3 text-sm text-slate-600">در حال ذخیرهٔ تصویر…</p>}
+        {message && <p role="status" className="mb-3 rounded-lg bg-teal-50 p-3 text-sm text-teal-800">{message}</p>}
+        {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}<button className="ms-2 underline" onClick={() => void refresh()}>تلاش دوباره</button></p>}
+        {loading && <p role="status" className="py-8 text-center text-slate-500">در حال بارگذاری تصاویر…</p>}
+        {!loading && images.length === 0 && <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center">
+          <Icons.camera width={34} height={34} className="mx-auto mb-3 text-slate-400" />
+          <h2 className="font-semibold text-slate-800">این فاکتور هنوز تصویری ندارد</h2>
+          <p className="mt-1 text-sm text-slate-500">از دکمهٔ «افزودن تصویر» برای عکس‌گرفتن از فاکتور یا انتخاب فایل استفاده کنید.</p>
+        </div>}
+        {images.length > 0 && <>
+          <div className="mb-3 flex flex-wrap justify-between gap-2 text-sm text-slate-600"><span>{toLatinDigits(images.length)} تصویر</span><span dir="ltr">حجم فایل‌ها: {formatImageSize(totalBytes)}</span></div>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {images.map((image, index) => <li key={image.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <button type="button" aria-label={`نمایش تصویر ${toLatinDigits(index + 1)}`} onClick={() => { setViewerIndex(index); setZoomed(false); }} className="block aspect-[3/4] w-full overflow-hidden bg-slate-100">
+                <img src={objectUrls.get(image.id)} alt={image.file_name ?? `تصویر ${toLatinDigits(index + 1)} از فاکتور`} loading="lazy" className="h-full w-full object-contain" />
+              </button>
+              <div className="flex items-center gap-1 p-2">
+                <div className="min-w-0 flex-1"><p className="truncate text-xs text-slate-700">{image.file_name || `تصویر ${toLatinDigits(index + 1)}`}</p><p className="text-[10px] text-slate-500">{formatJalali(new Date(image.created_at).toISOString().slice(0, 10))} · {formatImageSize(image.size)}</p></div>
+                <button type="button" aria-label={`حذف تصویر ${toLatinDigits(index + 1)}`} onClick={() => setDeleteTarget(image)} className="flex h-9 w-9 flex-none items-center justify-center rounded-lg text-red-600 active:bg-red-50"><Icons.trash width={17} height={17} /></button>
+              </div>
+            </li>)}
+          </ul>
+        </>}
+      </main>
+
+      {deleteTarget && <ConfirmModal title="حذف تصویر؟" message={`تصویر «${deleteTarget.file_name || "بدون نام"}» از گالری همین فاکتور حذف می‌شود. سایر تصاویر باقی می‌مانند.`} confirmText="حذف تصویر" onConfirm={() => void removeImage()} onCancel={() => setDeleteTarget(null)} />}
+      {activeImage && <div className="fixed inset-0 z-[110] flex flex-col bg-black/95 p-3 text-white sm:p-5" role="dialog" aria-modal="true" aria-label="نمایش تصویر فاکتور">
+        <div className="flex flex-none items-center justify-between gap-2"><span className="truncate text-sm">{activeImage.file_name || `تصویر ${toLatinDigits((viewerIndex ?? 0) + 1)}`}</span><div className="flex items-center gap-1">
+          <button type="button" aria-label={zoomed ? "اندازه عادی" : "بزرگ‌نمایی"} onClick={() => setZoomed((value) => !value)} className="flex h-10 min-w-10 items-center justify-center rounded-lg px-2 active:bg-white/15">{zoomed ? "100%" : "200%"}</button>
+          <button type="button" aria-label="بستن نمایشگر" onClick={() => setViewerIndex(null)} className="flex h-10 w-10 items-center justify-center rounded-lg active:bg-white/15"><Icons.x /></button>
+        </div></div>
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto py-2" onDoubleClick={() => setZoomed((value) => !value)}>
+          <img src={objectUrls.get(activeImage.id)} alt={activeImage.file_name ?? "تصویر فاکتور"} className={zoomed ? "h-auto w-[200%] max-w-none flex-none object-contain" : "max-h-full max-w-full object-contain"} />
+        </div>
+        <div className="flex flex-none items-center justify-center gap-4 pt-2"><button type="button" aria-label="تصویر قبلی" disabled={viewerIndex === 0} onClick={() => { setViewerIndex((index) => index == null ? null : Math.max(0, index - 1)); setZoomed(false); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">→</span></button><span className="text-sm tabular-nums" dir="ltr">{toLatinDigits((viewerIndex ?? 0) + 1)} / {toLatinDigits(images.length)}</span><button type="button" aria-label="تصویر بعدی" disabled={viewerIndex === images.length - 1} onClick={() => { setViewerIndex((index) => index == null ? null : Math.min(images.length - 1, index + 1)); setZoomed(false); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">←</span></button></div>
+      </div>}
+    </div>
+  );
+}

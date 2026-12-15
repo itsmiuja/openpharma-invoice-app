@@ -2,6 +2,7 @@ import {
   DEFAULT_LAN_SETTINGS,
   type Company,
   type Invoice,
+  type InvoiceImage,
   type LanSettings,
   type Product,
 } from "../models";
@@ -45,10 +46,19 @@ export interface SettingsRepository {
   setLan(settings: LanSettings): Promise<void>;
 }
 
+export interface InvoiceImageRepository {
+  listByInvoice(invoiceId: string): Promise<InvoiceImage[]>;
+  get(id: string): Promise<InvoiceImage | undefined>;
+  add(image: InvoiceImage): Promise<void>;
+  remove(id: string): Promise<void>;
+  countByInvoice(invoiceId: string): Promise<number>;
+}
+
 export interface Repositories {
   companies: CompanyRepository;
   products: ProductRepository;
   invoices: InvoiceRepository;
+  invoiceImages: InvoiceImageRepository;
   settings: SettingsRepository;
 }
 
@@ -125,12 +135,56 @@ export function createIndexedDbRepositories(dbName?: string): Repositories {
       await runTx(dbp, STORES.invoices, "readwrite", (tx) => tx.objectStore(STORES.invoices).put(invoice));
     },
     async remove(id) {
-      await runTx(dbp, STORES.invoices, "readwrite", (tx) => tx.objectStore(STORES.invoices).delete(id));
+      // Invoice rows and their image blobs share one transaction so deletion cannot leave orphans.
+      await runTx(dbp, [STORES.invoices, STORES.invoiceImages], "readwrite", (tx) => {
+        tx.objectStore(STORES.invoices).delete(id);
+        const index = tx.objectStore(STORES.invoiceImages).index("invoice_id");
+        const cursor = index.openCursor(IDBKeyRange.only(id));
+        cursor.onsuccess = () => {
+          const entry = cursor.result;
+          if (!entry) return;
+          entry.delete();
+          entry.continue();
+        };
+      });
     },
     async countByCompany(companyId) {
       const db = await dbp;
       const idx = db.transaction(STORES.invoices, "readonly").objectStore(STORES.invoices).index("company_id");
       return reqResult(idx.count(companyId));
+    },
+  };
+
+  const invoiceImages: InvoiceImageRepository = {
+    async listByInvoice(invoiceId) {
+      const rows = await runTx<InvoiceImage[]>(dbp, STORES.invoiceImages, "readonly", (tx) =>
+        tx.objectStore(STORES.invoiceImages).index("invoice_id").getAll(IDBKeyRange.only(invoiceId)),
+      );
+      return rows.sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id));
+    },
+    get: (id) => runTx<InvoiceImage | undefined>(dbp, STORES.invoiceImages, "readonly", (tx) => tx.objectStore(STORES.invoiceImages).get(id)),
+    async add(image) {
+      const db = await dbp;
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction([STORES.invoices, STORES.invoiceImages], "readwrite");
+        const invoiceRequest = tx.objectStore(STORES.invoices).get(image.invoice_id);
+        invoiceRequest.onsuccess = () => {
+          if (!invoiceRequest.result) {
+            tx.abort();
+            return;
+          }
+          tx.objectStore(STORES.invoiceImages).add(image);
+        };
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error("ذخیرهٔ تصویر ناموفق بود"));
+        tx.onabort = () => reject(tx.error ?? new Error("فاکتور برای تصویر وجود ندارد یا ذخیره لغو شد"));
+      });
+    },
+    async remove(id) {
+      await runTx(dbp, STORES.invoiceImages, "readwrite", (tx) => tx.objectStore(STORES.invoiceImages).delete(id));
+    },
+    countByInvoice(invoiceId) {
+      return runTx<number>(dbp, STORES.invoiceImages, "readonly", (tx) => tx.objectStore(STORES.invoiceImages).index("invoice_id").count(IDBKeyRange.only(invoiceId)));
     },
   };
 
@@ -151,5 +205,5 @@ export function createIndexedDbRepositories(dbName?: string): Repositories {
     },
   };
 
-  return { companies, products, invoices, settings };
+  return { companies, products, invoices, invoiceImages, settings };
 }
