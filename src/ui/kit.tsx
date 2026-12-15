@@ -120,7 +120,7 @@ export function ConfirmModal({
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center" role="dialog" aria-modal="true">
-      <div className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl">
+      <div className="modal-surface w-full max-w-sm rounded-xl bg-white p-4 shadow-xl">
         <h2 className="text-lg font-bold">{title}</h2>
         {message && <p className="mt-2 text-sm leading-6 text-slate-600">{message}</p>}
         <div className="mt-4 flex gap-2">

@@ -123,7 +123,7 @@ function ItemRowImpl({ item, index, itemCount, name, highlight, onUpdate, onRemo
             role="dialog"
             aria-modal="true"
             aria-labelledby={`item-edit-title-${item.id}`}
-            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-xl bg-white p-4 shadow-xl"
+            className="modal-surface my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-xl bg-white p-4 shadow-xl"
             dir="rtl"
           >
             <div className="mb-4 flex items-center justify-between gap-3">

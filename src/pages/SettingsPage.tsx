@@ -6,6 +6,7 @@ import { toLatinDigits } from "../core/gtin";
 import { useAsync } from "../app/hooks";
 import { Btn, Field, inputCls, PageHeader } from "../ui/kit";
 import { StorageSettings } from "./settings/StorageSettings";
+import { useTheme, type Theme } from "../app/theme";
 
 type SettingsCategory = { id: string; title: string; description: string; Page: ComponentType };
 
@@ -13,6 +14,7 @@ type SettingsCategory = { id: string; title: string; description: string; Page: 
 const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: "communications", title: "ارتباطات", description: "اتصال به سامانه‌ها و سرویس‌های خارجی", Page: CommunicationsSettings },
   { id: "storage", title: "حافظه", description: "مصرف فضای ذخیره‌سازی این Origin و وضعیت ماندگاری", Page: StorageSettings },
+  { id: "interface", title: "رابط کاربری", description: "انتخاب ظاهر روشن یا تاریک برنامه", Page: InterfaceSettings },
 ];
 
 export function SettingsPage() {
@@ -23,7 +25,7 @@ export function SettingsPage() {
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader title="تنظیمات" />
       <div className="min-h-0 flex-1 overflow-y-auto bg-slate-100 p-3 sm:p-4">
-        <nav aria-label="دسته‌بندی تنظیمات" className="mb-4 grid grid-cols-2 gap-2">
+        <nav aria-label="دسته‌بندی تنظیمات" className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {SETTINGS_CATEGORIES.map((category) => (
             <button key={category.id} type="button" aria-pressed={activeCategory === category.id} onClick={() => setActiveCategory(category.id)}
               className={`min-w-0 rounded-xl border p-3 text-start transition-colors ${activeCategory === category.id ? "border-teal-700 bg-teal-50 text-teal-900" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
@@ -35,6 +37,28 @@ export function SettingsPage() {
         <ActivePage />
       </div>
     </div>
+  );
+}
+
+function InterfaceSettings() {
+  const { theme, setTheme } = useTheme();
+  const options: { value: Theme; title: string; description: string }[] = [
+    { value: "light", title: "روشن", description: "پس‌زمینهٔ روشن و مناسب محیط‌های پرنور" },
+    { value: "dark", title: "تاریک", description: "سطوح تیره با کنتراست خوانا" },
+  ];
+  return (
+    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4" aria-label="تنظیمات رابط کاربری">
+      <div><h2 className="font-bold">تم برنامه</h2><p className="mt-1 text-sm text-slate-600">ظاهر انتخاب‌شده فوراً در همهٔ صفحه‌ها اعمال و برای بازدید بعدی ذخیره می‌شود.</p></div>
+      <div role="group" aria-label="انتخاب تم" className="grid grid-cols-2 gap-2">
+        {options.map((option) => <button
+          key={option.value}
+          type="button"
+          aria-pressed={theme === option.value}
+          onClick={() => setTheme(option.value)}
+          className={`rounded-xl border p-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${theme === option.value ? "border-teal-700 bg-teal-50 text-teal-900" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+        ><span className="block font-semibold">{option.title}</span><span className="mt-1 block text-xs text-slate-500">{option.description}</span></button>)}
+      </div>
+    </section>
   );
 }
 
