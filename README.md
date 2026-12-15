@@ -3,6 +3,10 @@
 وب‌اپلیکیشن موبایل‌محور، فارسی/RTL و آفلاین برای ثبت فاکتور خرید با اسکن متوالی بارکد GS1.
 تمام داده‌ها در IndexedDB گوشی ذخیره می‌شود و تصویر دوربین هرگز از گوشی خارج نمی‌شود.
 
+## Documentation
+
+English technical documentation: [Data Storage Architecture](docs/data-storage/overview.md), including the [database schema](docs/data-storage/database-schema.md), [entities and relationships](docs/data-storage/entities-and-relationships.md), [attachments and files](docs/data-storage/attachments-and-files.md), [data lifecycle](docs/data-storage/data-lifecycle.md), and [migrations](docs/data-storage/migrations.md).
+
 ## اجرا
 
 ```bash
