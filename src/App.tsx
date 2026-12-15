@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { useRoute, navigate } from "./app/router";
 import { Icons } from "./ui/kit";
 import { cn } from "./utils/cn";
@@ -16,11 +15,6 @@ const TABS = [
 
 export default function App() {
   const { path, query } = useRoute();
-
-  useEffect(() => {
-    // درخواست ذخیره‌سازی پایدار تا مرورگر داده‌ها را هنگام کمبود فضا پاک نکند
-    void navigator.storage?.persist?.().catch(() => undefined);
-  }, []);
 
   if (path === "/invoice/new") return <NewInvoicePage />;
   const m = /^\/invoice\/([^/]+)$/.exec(path);
