@@ -172,7 +172,7 @@ describe("صفحه‌ی فاکتور: اسکن متوالی هم‌زمان با
     await scan(raw(1));
     const row = rows()[0] as HTMLElement;
     expect(within(row).getByRole("spinbutton", { name: "تعداد دریافتی ردیف 1" })).toBeTruthy();
-    expect(row.querySelector('[role="spinbutton"]')?.textContent).toBe("0");
+    expect(row.querySelector('[role="spinbutton"]')?.getAttribute("aria-valuenow")).toBe("0");
   });
 
   it("تعداد با کنترل ذخیره می‌شود، پس از بازگشایی می‌ماند و چیدمان ردیف ثابت است", async () => {
