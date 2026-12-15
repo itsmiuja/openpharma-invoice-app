@@ -38,6 +38,7 @@ export const Icons = {
     </>,
   ),
   send: icon(<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />),
+  barcode: icon(<><path d="M4 5v14M7 5v14M10 5v14M14 5v14M17 5v14M20 5v14" /><path d="M2 8v8M22 8v8" /></>),
   check: icon(<path d="M20 6L9 17l-5-5" />),
   x: icon(<path d="M18 6L6 18M6 6l12 12" />),
   bolt: icon(<path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />),
