@@ -26,6 +26,12 @@ The record also stores metadata:
 
 The 20 MiB check is per file. The code does not define an aggregate gallery quota or an application-level total-image limit. Actual storage capacity is controlled by the browser and origin quota.
 
+## Permanent rotation
+
+The gallery's clockwise and counterclockwise controls decode the stored Blob with `createImageBitmap(blob, { imageOrientation: "from-image" })`, so browser-supported EXIF Orientation is applied during decode. The app then rotates the decoded pixels on a canvas and encodes a fresh PNG. This makes the displayed pixel orientation self-contained and removes dependence on old EXIF metadata. PNG is used for rotated JPEGs and other supported formats to avoid cumulative lossy JPEG re-encoding across repeated quarter-turns; the record's `mime_type` and `size` are updated to match the new Blob.
+
+Only after decoding and encoding succeed does `InvoiceImageRepository.update()` replace the existing record in a single read-write transaction. The same image ID, invoice ID, filename, and creation timestamp are retained. The transaction checks that the row still exists before writing, so it cannot silently create a new image record. A processing/encoding/storage error leaves the previous Blob in place. There is no versioned copy or rotation history.
+
 ## Display and temporary URLs
 
 For display, `InvoiceGalleryPage` creates an object URL with `URL.createObjectURL(image.blob)` for each loaded image. These URLs are view-time references, not durable identifiers; the effect cleanup calls `URL.revokeObjectURL()` for URLs it created. The persisted data remains the IndexedDB Blob. The page tracks the gallery's summed `size` fields for display.

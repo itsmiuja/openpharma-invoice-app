@@ -4,6 +4,7 @@ import { newId } from "../core/models";
 import { getRepos } from "../core/services";
 import { formatJalali } from "../core/dates";
 import { toLatinDigits } from "../core/gtin";
+import { rotateImageBlob, ROTATED_IMAGE_MIME_TYPE, type QuarterTurn } from "../core/images/rotateImage";
 import { navigate } from "../app/router";
 import { Btn, ConfirmModal, Icons, PageHeader } from "../ui/kit";
 
@@ -22,6 +23,8 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [rotatingIds, setRotatingIds] = useState<Set<string>>(() => new Set());
+  const rotatingLock = useRef(new Set<string>());
   const [chooserOpen, setChooserOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<InvoiceImage | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
@@ -109,6 +112,37 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
     setChooserOpen(false);
   };
 
+  const rotateImage = async (image: InvoiceImage, turn: QuarterTurn) => {
+    if (rotatingLock.current.has(image.id)) return;
+    rotatingLock.current.add(image.id);
+    setRotatingIds((current) => new Set(current).add(image.id));
+    setMessage(null);
+    try {
+      const blob = await rotateImageBlob(image.blob, turn);
+      const updated: InvoiceImage = {
+        ...image,
+        blob,
+        mime_type: ROTATED_IMAGE_MIME_TYPE,
+        size: blob.size,
+      };
+      await repos.invoiceImages.update(updated);
+      setImages((current) => current.map((item) => item.id === image.id ? updated : item));
+      setMessage("جهت تصویر ذخیره شد");
+    } catch (cause) {
+      const reason = cause instanceof DOMException && cause.name === "QuotaExceededError"
+        ? "فضای ذخیره‌سازی مرورگر کافی نیست"
+        : cause instanceof Error ? cause.message : "چرخاندن تصویر ناموفق بود";
+      setMessage(`${reason}؛ تصویر قبلی حفظ شد`);
+    } finally {
+      rotatingLock.current.delete(image.id);
+      setRotatingIds((current) => {
+        const next = new Set(current);
+        next.delete(image.id);
+        return next;
+      });
+    }
+  };
+
   const removeImage = async () => {
     if (!deleteTarget) return;
     const removedIndex = images.findIndex((image) => image.id === deleteTarget.id);
@@ -176,8 +210,11 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
               </button>
               <div className="flex items-center gap-1 p-2">
                 <div className="min-w-0 flex-1"><p className="truncate text-xs text-slate-700">{image.file_name || `تصویر ${toLatinDigits(index + 1)}`}</p><p className="text-[10px] text-slate-500">{formatJalali(new Date(image.created_at).toISOString().slice(0, 10))} · {formatImageSize(image.size)}</p></div>
-                <button type="button" aria-label={`حذف تصویر ${toLatinDigits(index + 1)}`} onClick={() => setDeleteTarget(image)} className="flex h-9 w-9 flex-none items-center justify-center rounded-lg text-red-600 active:bg-red-50"><Icons.trash width={17} height={17} /></button>
+                <button type="button" aria-label={`چرخش پادساعت‌گرد تصویر ${toLatinDigits(index + 1)}`} title="چرخش ۹۰ درجه پادساعت‌گرد" disabled={rotatingIds.has(image.id)} onClick={() => void rotateImage(image, "counterclockwise")} className="flex h-9 w-9 flex-none items-center justify-center rounded-lg text-slate-700 active:bg-slate-100 disabled:opacity-40"><Icons.rotateLeft width={17} height={17} /></button>
+                <button type="button" aria-label={`چرخش ساعت‌گرد تصویر ${toLatinDigits(index + 1)}`} title="چرخش ۹۰ درجه ساعت‌گرد" disabled={rotatingIds.has(image.id)} onClick={() => void rotateImage(image, "clockwise")} className="flex h-9 w-9 flex-none items-center justify-center rounded-lg text-slate-700 active:bg-slate-100 disabled:opacity-40"><Icons.rotateRight width={17} height={17} /></button>
+                <button type="button" aria-label={`حذف تصویر ${toLatinDigits(index + 1)}`} disabled={rotatingIds.has(image.id)} onClick={() => setDeleteTarget(image)} className="flex h-9 w-9 flex-none items-center justify-center rounded-lg text-red-600 active:bg-red-50 disabled:opacity-40"><Icons.trash width={17} height={17} /></button>
               </div>
+              {rotatingIds.has(image.id) && <p role="status" className="px-2 pb-2 text-xs text-teal-700">در حال چرخاندن و ذخیره…</p>}
             </li>)}
           </ul>
         </>}
