@@ -32,7 +32,6 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
   const [rotationMessage, setRotationMessage] = useState<string | null>(null);
   const [rotationFailed, setRotationFailed] = useState(false);
   const [pendingTurns, setPendingTurns] = useState<Map<string, number>>(() => new Map());
-  const [chooserOpen, setChooserOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<InvoiceImage | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [viewerScale, setViewerScale] = useState(1);
@@ -286,7 +285,6 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
     if (saved) await refresh();
     setMessage(issues.length ? `${saved ? `${toLatinDigits(saved)} تصویر ذخیره شد. ` : ""}${issues.join("؛ ")}` : `${toLatinDigits(saved)} تصویر به گالری اضافه شد`);
     setAdding(false);
-    setChooserOpen(false);
   };
 
   const stageRotation = (image: InvoiceImage, turn: QuarterTurn) => {
@@ -375,28 +373,32 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
           <h1 className="font-bold">گالری فاکتور</h1>
           <p className="truncate text-xs text-slate-500">فاکتور {toLatinDigits(invoice.invoice_number) || invoice.id}</p>
         </div>
-        <Btn className="h-10 flex-none px-3 text-sm" disabled={adding} onClick={() => setChooserOpen((open) => !open)}><Icons.plus width={17} height={17} />افزودن تصویر</Btn>
       </header>
 
       <main className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
         <input ref={cameraInput} className="hidden" type="file" accept="image/*" capture="environment" aria-label="عکس گرفتن با دوربین" onChange={(event) => { void addFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
         <input ref={fileInput} className="hidden" type="file" accept="image/*" multiple aria-label="انتخاب تصاویر از دستگاه" onChange={(event) => { void addFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
-        {chooserOpen && <section className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-teal-100 bg-white p-3" aria-label="روش افزودن تصویر">
-          <span className="me-1 text-sm font-medium">روش افزودن:</span>
-          <Btn variant="secondary" className="h-10 px-3 text-sm" disabled={adding} onClick={() => cameraInput.current?.click()}><Icons.camera width={17} height={17} />گرفتن عکس با دوربین</Btn>
-          <Btn variant="secondary" className="h-10 px-3 text-sm" disabled={adding} onClick={() => fileInput.current?.click()}>انتخاب از فایل‌ها</Btn>
-        </section>}
         {adding && <p role="status" className="mb-3 text-sm text-slate-600">در حال ذخیرهٔ تصویر…</p>}
         {message && <p role="status" className="mb-3 rounded-lg bg-teal-50 p-3 text-sm text-teal-800">{message}</p>}
         {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}<button className="ms-2 underline" onClick={() => void refresh()}>تلاش دوباره</button></p>}
         {loading && <p role="status" className="py-8 text-center text-slate-500">در حال بارگذاری تصاویر…</p>}
+        {!loading && <>
+          <div className="mb-3 flex flex-wrap justify-between gap-2 text-sm text-slate-600"><span>{toLatinDigits(images.length)} تصویر</span><span dir="ltr">حجم فایل‌ها: {formatImageSize(totalBytes)}</span></div>
+          <div className="mb-4 flex items-center justify-center gap-3" role="toolbar" aria-label="افزودن تصویر به گالری">
+            <button type="button" aria-label="گرفتن عکس با دوربین" title="گرفتن عکس با دوربین" disabled={adding} onClick={() => cameraInput.current?.click()} className="flex h-12 w-12 items-center justify-center rounded-full border border-white/70 bg-white/55 text-slate-700 shadow-sm backdrop-blur-md transition hover:bg-white/75 active:scale-95 disabled:opacity-40">
+              <Icons.camera width={21} height={21} />
+            </button>
+            <button type="button" aria-label="انتخاب تصویر از دستگاه" title="انتخاب تصویر از دستگاه" disabled={adding} onClick={() => fileInput.current?.click()} className="flex h-12 w-12 items-center justify-center rounded-full border border-white/70 bg-white/55 text-slate-700 shadow-sm backdrop-blur-md transition hover:bg-white/75 active:scale-95 disabled:opacity-40">
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>
+            </button>
+          </div>
+        </>}
         {!loading && images.length === 0 && <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center">
           <Icons.camera width={34} height={34} className="mx-auto mb-3 text-slate-400" />
           <h2 className="font-semibold text-slate-800">این فاکتور هنوز تصویری ندارد</h2>
-          <p className="mt-1 text-sm text-slate-500">از دکمهٔ «افزودن تصویر» برای عکس‌گرفتن از فاکتور یا انتخاب فایل استفاده کنید.</p>
+          <p className="mt-1 text-sm text-slate-500">برای عکس‌گرفتن یا انتخاب فایل، یکی از دکمه‌های بالای گالری را بزنید.</p>
         </div>}
         {images.length > 0 && <>
-          <div className="mb-3 flex flex-wrap justify-between gap-2 text-sm text-slate-600"><span>{toLatinDigits(images.length)} تصویر</span><span dir="ltr">حجم فایل‌ها: {formatImageSize(totalBytes)}</span></div>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {images.map((image, index) => <li key={image.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <button type="button" aria-label={`نمایش تصویر ${toLatinDigits(index + 1)}`} onClick={() => openViewer(index)} className="block aspect-[3/4] w-full overflow-hidden bg-slate-100">
