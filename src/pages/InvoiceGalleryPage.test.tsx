@@ -10,7 +10,7 @@ import { createInvoice } from "../core/invoice/invoiceOps";
 const rotateMock = vi.hoisted(() => vi.fn());
 vi.mock("../core/images/rotateImage", () => ({
   rotateImageBlob: rotateMock,
-  ROTATED_IMAGE_MIME_TYPE: "image/png",
+  ROTATED_IMAGE_MIME_TYPE: "image/jpeg",
 }));
 
 const createUrlDescriptor = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
@@ -50,7 +50,7 @@ describe("Invoice gallery viewer editing toolbar", () => {
     };
     await repos.invoiceImages.add(original);
     await repos.invoiceImages.add({ ...original, id: "gallery-edit-image-next", file_name: "next.jpg", created_at: 2 });
-    const output = new Blob(["png after rotation"], { type: "image/png" });
+    const output = new Blob(["jpeg after rotation"], { type: "image/jpeg" });
     rotateMock.mockResolvedValue(output);
 
     render(<InvoiceGalleryPage id={invoice.id} />);
@@ -86,19 +86,23 @@ describe("Invoice gallery viewer editing toolbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "بزرگ‌نمایی تصویر 100٪" }));
     expect(screen.getByRole("button", { name: "بزرگ‌نمایی تصویر 200٪" }).textContent).toBe("200%");
 
+    for (let turn = 0; turn < 100; turn++) fireEvent.click(clockwise);
     fireEvent.click(clockwise);
-    expect((clockwise as HTMLButtonElement).disabled).toBe(true);
+    expect((clockwise as HTMLButtonElement).disabled).toBe(false);
+    expect(rotateMock).not.toHaveBeenCalled();
+    expect(await repos.invoiceImages.get(original.id)).toMatchObject({ blob: original.blob, mime_type: "image/jpeg", size: original.size });
+    fireEvent.click(screen.getByRole("button", { name: "تأیید چرخش" }));
     await waitFor(async () => expect(await repos.invoiceImages.get(original.id)).toMatchObject({
       id: original.id,
       invoice_id: invoice.id,
       blob: output,
-      mime_type: "image/png",
+      mime_type: "image/jpeg",
       size: output.size,
       file_name: original.file_name,
       created_at: original.created_at,
     }));
     expect(rotateMock).toHaveBeenCalledTimes(1);
-    expect(rotateMock.mock.calls[0][1]).toBe("clockwise");
+    expect(rotateMock.mock.calls[0][1]).toBe(1);
     expect(await repos.invoiceImages.countByInvoice(invoice.id)).toBe(2);
     const viewer = screen.getByRole("dialog", { name: "نمایش تصویر فاکتور" });
     expect(await within(viewer).findByText("جهت تصویر ذخیره شد")).toBeTruthy();
