@@ -8,6 +8,13 @@ const makeItem = (gtin: string, lot: string, exp: string): InvoiceItem => ({ id:
 afterEach(cleanup);
 
 describe("نمایش تاریخ EXP", () => {
+  it("renders 310309 as 2031/03/09 in the actual card while retaining the raw value", () => {
+    const item = makeItem("06260154601124", "LOT-31", "310309");
+    render(<ItemRow item={item} index={0} name="نمونه" highlight={false} onUpdate={() => {}} onRemove={() => {}} onQuantityChange={() => {}} />);
+    expect(document.querySelector('[data-field="exp"]')?.textContent).toBe("2031/03/09");
+    expect(item.exp).toBe("310309");
+  });
+
   it("formats valid YYMMDD as YYYY/MM/DD without mutating input, and leaves invalid/incomplete values intact", () => {
     expect(formatExpDisplay("310309")).toBe("2031/03/09");
     expect(formatExpDisplay("230309")).toBe("2023/03/09");
