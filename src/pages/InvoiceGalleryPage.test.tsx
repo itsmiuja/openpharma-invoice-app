@@ -15,6 +15,8 @@ vi.mock("../core/images/rotateImage", () => ({
 
 const createUrlDescriptor = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
 const revokeUrlDescriptor = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+const navigatorShareDescriptor = Object.getOwnPropertyDescriptor(navigator, "share");
+const navigatorCanShareDescriptor = Object.getOwnPropertyDescriptor(navigator, "canShare");
 const initialUrl = window.location.href;
 const pointerEvent = (type: string, pointerId: number, clientX: number, clientY: number) => {
   const event = new Event(type, { bubbles: true, cancelable: true });
@@ -30,6 +32,10 @@ afterEach(() => {
   else Reflect.deleteProperty(URL, "createObjectURL");
   if (revokeUrlDescriptor) Object.defineProperty(URL, "revokeObjectURL", revokeUrlDescriptor);
   else Reflect.deleteProperty(URL, "revokeObjectURL");
+  if (navigatorShareDescriptor) Object.defineProperty(navigator, "share", navigatorShareDescriptor);
+  else Reflect.deleteProperty(navigator, "share");
+  if (navigatorCanShareDescriptor) Object.defineProperty(navigator, "canShare", navigatorCanShareDescriptor);
+  else Reflect.deleteProperty(navigator, "canShare");
 });
 
 describe("Invoice gallery viewer editing toolbar", () => {
@@ -56,8 +62,19 @@ describe("Invoice gallery viewer editing toolbar", () => {
     render(<InvoiceGalleryPage id={invoice.id} />);
     const cards = await screen.findAllByRole("listitem");
     const card = cards[0];
-    expect(within(card).getByRole("button", { name: /حذف تصویر/ })).toBeTruthy();
-    expect(within(card).queryByRole("button", { name: /چرخش/ })).toBeNull();
+    expect(within(card).queryByRole("button", { name: /حذف تصویر/ })).toBeNull();
+    expect(within(card).queryByRole("button", { name: /دانلود تصویر/ })).toBeNull();
+    const infoToggle = within(card).getByRole("button", { name: /ابزارهای تصویر invoice.jpg/ });
+    fireEvent.click(infoToggle);
+    expect(infoToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(within(card).getByRole("toolbar", { name: "ابزارهای تصویر invoice.jpg" })).toBeTruthy();
+    const nextCard = cards[1];
+    fireEvent.click(within(nextCard).getByRole("button", { name: /ابزارهای تصویر next.jpg/ }));
+    expect(infoToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(nextCard).getByRole("button", { name: /دانلود تصویر/ })).toBeTruthy();
+    expect(screen.getAllByRole("toolbar", { name: /ابزارهای تصویر/ })).toHaveLength(1);
+    fireEvent.click(within(nextCard).getByRole("button", { name: /ابزارهای تصویر next.jpg/ }));
+    expect(within(nextCard).queryByRole("toolbar", { name: /ابزارهای تصویر/ })).toBeNull();
 
     fireEvent.click(within(card).getByRole("button", { name: /نمایش تصویر/ }));
     const toolbar = screen.getByRole("toolbar", { name: "ابزارهای ویرایش تصویر" });
@@ -147,6 +164,39 @@ describe("Invoice gallery direct add controls", () => {
     fireEvent.change(fileInput, { target: { files } });
     await screen.findByText("3 تصویر");
     expect(screen.getByText("حجم فایل‌ها: 4 KB")).toBeTruthy();
+    expect(await repos.invoiceImages.countByInvoice(invoice.id)).toBe(3);
+
+    const stored = await repos.invoiceImages.listByInvoice(invoice.id);
+    const cameraStored = stored.find((image) => image.file_name === "camera.jpg")!;
+    const firstCard = screen.getAllByRole("listitem")[0];
+    fireEvent.click(within(firstCard).getByRole("button", { name: /ابزارهای تصویر camera.jpg/ }));
+    let downloadedName = "";
+    const downloadClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { downloadedName = this.download; });
+    vi.mocked(URL.createObjectURL).mockClear();
+    fireEvent.click(within(firstCard).getByRole("button", { name: /دانلود تصویر/ }));
+    expect(URL.createObjectURL).toHaveBeenCalledWith(cameraStored.blob);
+    expect(downloadClick).toHaveBeenCalledOnce();
+    expect(downloadedName).toBe("camera.jpg");
+
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "share", { configurable: true, value: share });
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: vi.fn(() => true) });
+    fireEvent.click(within(firstCard).getByRole("button", { name: /اشتراک‌گذاری تصویر/ }));
+    await waitFor(() => expect(share).toHaveBeenCalledOnce());
+    const sharePayload = share.mock.calls[0][0] as ShareData;
+    expect(sharePayload.files?.[0]?.name).toBe("camera.jpg");
+    expect(sharePayload.files?.[0]?.type).toBe("image/jpeg");
+    expect(sharePayload.files?.[0]?.size).toBeGreaterThan(0);
+
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: vi.fn(() => false) });
+    vi.mocked(URL.createObjectURL).mockClear();
+    fireEvent.click(within(firstCard).getByRole("button", { name: /اشتراک‌گذاری تصویر/ }));
+    expect(URL.createObjectURL).toHaveBeenCalledWith(cameraStored.blob);
+    expect(downloadedName).toBe("camera.jpg");
+
+    fireEvent.click(within(firstCard).getByRole("button", { name: /حذف تصویر/ }));
+    expect(screen.getByRole("dialog", { name: "حذف تصویر؟" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "انصراف" }));
     expect(await repos.invoiceImages.countByInvoice(invoice.id)).toBe(3);
   });
 });

@@ -33,6 +33,7 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
   const [rotationFailed, setRotationFailed] = useState(false);
   const [pendingTurns, setPendingTurns] = useState<Map<string, number>>(() => new Map());
   const [deleteTarget, setDeleteTarget] = useState<InvoiceImage | null>(null);
+  const [expandedImageId, setExpandedImageId] = useState<string | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [viewerScale, setViewerScale] = useState(1);
   const [imagePan, setImagePan] = useState<Point>({ x: 0, y: 0 });
@@ -335,6 +336,53 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
     }
   };
 
+  const imageExtension = (image: InvoiceImage) => {
+    const extensions: Record<string, string> = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "image/bmp": ".bmp", "image/avif": ".avif", "image/tiff": ".tif", "image/svg+xml": ".svg", "image/heic": ".heic", "image/heif": ".heif" };
+    const mime = (image.mime_type || image.blob.type).toLowerCase();
+    return extensions[mime] ?? `.${mime.split("/")[1]?.split("+")[0]?.replace(/^x-/, "") || "img"}`;
+  };
+
+  const imageFileName = (image: InvoiceImage) => {
+    const originalName = image.file_name?.trim() || `invoice-image-${image.id}`;
+    const dot = originalName.lastIndexOf(".");
+    const base = dot > 0 ? originalName.slice(0, dot) : originalName;
+    return `${base}${imageExtension(image)}`;
+  };
+
+  const downloadImage = (image: InvoiceImage) => {
+    const url = URL.createObjectURL(image.blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = imageFileName(image);
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const shareImage = async (image: InvoiceImage) => {
+    if (typeof File === "undefined" || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
+      downloadImage(image);
+      setMessage("اشتراک‌گذاری فایل پشتیبانی نمی‌شود؛ تصویر دریافت شد");
+      return;
+    }
+    const file = new File([image.blob], imageFileName(image), { type: image.mime_type || image.blob.type });
+    let supportsFileSharing = false;
+    try { supportsFileSharing = navigator.canShare({ files: [file] }); } catch { /* unsupported Web Share implementation */ }
+    if (!supportsFileSharing) {
+      downloadImage(image);
+      setMessage("اشتراک‌گذاری فایل پشتیبانی نمی‌شود؛ تصویر دریافت شد");
+      return;
+    }
+    try {
+      await navigator.share({ files: [file], title: file.name });
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") return;
+      setMessage("اشتراک‌گذاری انجام نشد؛ تصویر بدون تغییر باقی ماند");
+    }
+  };
+
   const removeImage = async () => {
     if (!deleteTarget) return;
     const removedIndex = images.findIndex((image) => image.id === deleteTarget.id);
@@ -400,15 +448,31 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
         </div>}
         {images.length > 0 && <>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {images.map((image, index) => <li key={image.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-              <button type="button" aria-label={`نمایش تصویر ${toLatinDigits(index + 1)}`} onClick={() => openViewer(index)} className="block aspect-[3/4] w-full overflow-hidden bg-slate-100">
-                <img src={objectUrls.get(image.id)} alt={image.file_name ?? `تصویر ${toLatinDigits(index + 1)} از فاکتور`} loading="lazy" className="h-full w-full object-contain" />
-              </button>
-              <div className="flex min-w-0 items-center gap-2 p-2">
-                <div className="min-w-0 flex-1"><p className="truncate text-xs text-slate-700">{image.file_name || `تصویر ${toLatinDigits(index + 1)}`}</p><p className="truncate text-[10px] text-slate-500">{formatJalali(new Date(image.created_at).toISOString().slice(0, 10))} · {formatImageSize(image.size)}</p></div>
-                <button type="button" aria-label={`حذف تصویر ${toLatinDigits(index + 1)}`} onClick={() => setDeleteTarget(image)} className="flex h-9 w-9 flex-none items-center justify-center rounded-lg text-red-600 active:bg-red-50"><Icons.trash width={17} height={17} /></button>
-              </div>
-            </li>)}
+            {images.map((image, index) => {
+              const isExpanded = expandedImageId === image.id;
+              return <li key={image.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <button type="button" aria-label={`نمایش تصویر ${toLatinDigits(index + 1)}`} onClick={() => openViewer(index)} className="block aspect-[3/4] w-full overflow-hidden bg-slate-100">
+                  <img src={objectUrls.get(image.id)} alt={image.file_name ?? `تصویر ${toLatinDigits(index + 1)} از فاکتور`} loading="lazy" className="h-full w-full object-contain" />
+                </button>
+                <button type="button" aria-expanded={isExpanded} aria-controls={`image-tools-${image.id}`} aria-label={`${isExpanded ? "بستن" : "بازکردن"} ابزارهای تصویر ${image.file_name || toLatinDigits(index + 1)}`} onClick={() => setExpandedImageId((current) => current === image.id ? null : image.id)} className="block w-full p-3 text-right transition-colors hover:bg-slate-50" dir="rtl">
+                  <span className="block truncate text-xs font-medium text-slate-800">{image.file_name || `تصویر ${toLatinDigits(index + 1)}`}</span>
+                  <span className="mt-1 block truncate text-[10px] text-slate-500">{formatJalali(new Date(image.created_at).toISOString().slice(0, 10))} · {formatImageSize(image.size)}</span>
+                </button>
+                <div id={`image-tools-${image.id}`} aria-hidden={!isExpanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${isExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+                  <div className="min-h-0 overflow-hidden">
+                    <div role="toolbar" aria-label={`ابزارهای تصویر ${image.file_name || toLatinDigits(index + 1)}`} className="flex items-center justify-around border-t border-slate-100 px-2 py-2" inert={!isExpanded}>
+                      <button type="button" aria-label={`حذف تصویر ${toLatinDigits(index + 1)}`} title="حذف تصویر" onClick={() => setDeleteTarget(image)} className="flex h-10 w-10 items-center justify-center rounded-full text-red-600 transition hover:bg-red-50 active:bg-red-100"><Icons.trash width={18} height={18} /></button>
+                      <button type="button" aria-label={`دانلود تصویر ${toLatinDigits(index + 1)}`} title="دانلود تصویر" onClick={() => downloadImage(image)} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 active:bg-slate-200">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>
+                      </button>
+                      <button type="button" aria-label={`اشتراک‌گذاری تصویر ${toLatinDigits(index + 1)}`} title="اشتراک‌گذاری تصویر" onClick={() => void shareImage(image)} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 active:bg-slate-200">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.4"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </li>;
+            })}
           </ul>
         </>}
       </main>
