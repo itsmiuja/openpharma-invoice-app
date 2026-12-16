@@ -32,8 +32,6 @@ The gallery's clockwise and counterclockwise controls decode the stored Blob wit
 
 Only after decoding and encoding succeed does `InvoiceImageRepository.update()` replace the existing record in a single read-write transaction. The same image ID, invoice ID, filename, and creation timestamp are retained. The transaction checks that the row still exists before writing, so it cannot silently create a new image record. A processing/encoding/storage error leaves the previous Blob in place. There is no versioned copy or rotation history.
 
-No OCR reader currently consumes invoice-image records in the application source. If OCR is added through the gallery's stored-image repository, it will receive the replacement Blob on subsequent reads.
-
 ## Display and temporary URLs
 
 For display, `InvoiceGalleryPage` creates an object URL with `URL.createObjectURL(image.blob)` for each loaded image. These URLs are view-time references, not durable identifiers; the effect cleanup calls `URL.revokeObjectURL()` for URLs it created. The persisted data remains the IndexedDB Blob. The page tracks the gallery's summed `size` fields for display.
