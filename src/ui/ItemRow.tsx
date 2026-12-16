@@ -7,6 +7,19 @@ import { QuantityControl } from "./QuantityControl";
 
 export const NOT_FOUND_TEXT = "کالا در جدول محصولات پیدا نشد";
 
+/** Display GS1 YYMMDD as Gregorian YYYY/MM/DD without touching the stored raw value. */
+export function formatExpDisplay(raw: string): string {
+  if (!/^\d{6}$/.test(raw)) return raw;
+  const year = 2000 + Number(raw.slice(0, 2));
+  const month = Number(raw.slice(2, 4));
+  const day = Number(raw.slice(4, 6));
+  const date = new Date(0);
+  date.setFullYear(year, month - 1, day);
+  date.setHours(0, 0, 0, 0);
+  if (month < 1 || month > 12 || day < 1 || date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return raw;
+  return `${year}/${raw.slice(2, 4)}/${raw.slice(4, 6)}`;
+}
+
 interface Props {
   item: InvoiceItem;
   index: number;
@@ -68,8 +81,8 @@ function ItemRowImpl({ item, index, name, highlight, onUpdate, onRemove, onQuant
         </div>
         <div className="border-t border-slate-200 px-2 py-1.5 sm:px-3">
           <div className="grid min-w-0 grid-cols-2 gap-2 sm:gap-4" dir="ltr">
+            <Cell label="EXP" value={formatExpDisplay(item.exp)} />
             <Cell label="LOT" value={item.lot} />
-            <Cell label="EXP" value={item.exp} />
           </div>
         </div>
         <div className={cn("border-t border-slate-200 px-2 py-1.5 text-center text-sm sm:px-3", name ? "text-slate-800" : "text-amber-700")}>

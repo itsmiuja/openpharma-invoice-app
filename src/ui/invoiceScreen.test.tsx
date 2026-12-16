@@ -73,7 +73,7 @@ describe("صفحه‌ی فاکتور: اسکن متوالی هم‌زمان با
     // GTIN/EXP/LOT درست نمایش داده می‌شود، UID نه
     const first = rows()[0] as HTMLElement;
     expect(first.querySelector('[data-field="gtin"]')!.textContent).toBe("06260154601124");
-    expect(first.querySelector('[data-field="exp"]')!.textContent).toBe("280606");
+    expect(first.querySelector('[data-field="exp"]')!.textContent).toBe("2028/06/06");
     expect(first.querySelector('[data-field="lot"]')!.textContent).toBe("2600001");
     expect(document.body.textContent).not.toContain(serial(1));
     expect(within(first).getByText("استامینوفن ۵۰۰ میلی‌گرم")).toBeTruthy();

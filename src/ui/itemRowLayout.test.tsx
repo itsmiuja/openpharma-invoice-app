@@ -1,11 +1,23 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { ItemRow } from "./ItemRow";
+import { formatExpDisplay, ItemRow } from "./ItemRow";
 import type { InvoiceItem } from "../core/models";
 
 const makeItem = (gtin: string, lot: string, exp: string): InvoiceItem => ({ id: "layout-row", gtin, lot, exp, position: 1 });
 afterEach(cleanup);
+
+describe("نمایش تاریخ EXP", () => {
+  it("formats valid YYMMDD as YYYY/MM/DD without mutating input, and leaves invalid/incomplete values intact", () => {
+    expect(formatExpDisplay("310309")).toBe("2031/03/09");
+    expect(formatExpDisplay("230309")).toBe("2023/03/09");
+    expect(formatExpDisplay("991231")).toBe("2099/12/31");
+    expect(formatExpDisplay("310229")).toBe("310229");
+    expect(formatExpDisplay("311332")).toBe("311332");
+    expect(formatExpDisplay("31030")).toBe("31030");
+    expect(formatExpDisplay("")).toBe("");
+  });
+});
 
 describe("چیدمان سه‌طبقه کارت ردیف", () => {
   it.each([
@@ -19,7 +31,10 @@ describe("چیدمان سه‌طبقه کارت ردیف", () => {
     const expCell = row.querySelector('[data-field="exp"]')!;
     expect(gtinCell.textContent).toBe(gtin);
     expect(lotCell.textContent).toBe(lot);
-    expect(expCell.textContent).toBe(exp);
+    expect(expCell.textContent).toBe(/^\d{6}$/.test(exp) ? formatExpDisplay(exp) : exp);
+    const metadataGrid = row.querySelector(".grid.grid-cols-2")!;
+    expect(metadataGrid.children[0].querySelector('[data-field="exp"]')).toBeTruthy();
+    expect(metadataGrid.children[1].querySelector('[data-field="lot"]')).toBeTruthy();
     expect(gtinCell.className).toContain("break-all");
     expect(lotCell.className).toContain("break-all");
     expect(expCell.className).toContain("break-all");
