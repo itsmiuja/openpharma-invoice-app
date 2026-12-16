@@ -16,6 +16,9 @@ function formatImageSize(bytes: number): string {
   return `${numberFormat.format(bytes / (1024 * 1024))} MB`;
 }
 
+const VIEWER_HISTORY_KEY = "__openpharmaInvoiceGalleryViewer";
+type ViewerHistoryEntry = { invoiceId: string; imageId: string };
+
 export function InvoiceGalleryPage({ id }: { id: string }) {
   const repos = getRepos();
   const [invoice, setInvoice] = useState<Invoice | null>(null);
@@ -99,6 +102,42 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
     setImagePan({ x: 0, y: 0 });
   };
 
+  const openViewer = (index: number) => {
+    const image = images[index];
+    if (!image) return;
+    const state = window.history.state;
+    const stateRecord = state && typeof state === "object" ? state as Record<string, unknown> : {};
+    const entry: ViewerHistoryEntry = { invoiceId: id, imageId: image.id };
+    window.history.pushState({ ...stateRecord, [VIEWER_HISTORY_KEY]: entry }, "", window.location.href);
+    setViewerIndex(index);
+    resetImageTransform();
+    setRotationMessage(null);
+  };
+
+  const closeViewer = () => {
+    const state = window.history.state as Record<string, unknown> | null;
+    const entry = state?.[VIEWER_HISTORY_KEY] as ViewerHistoryEntry | undefined;
+    if (entry?.invoiceId === id) window.history.back();
+    setViewerIndex(null);
+    resetImageTransform();
+    setRotationMessage(null);
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      const state = window.history.state as Record<string, unknown> | null;
+      const entry = state?.[VIEWER_HISTORY_KEY] as ViewerHistoryEntry | undefined;
+      const nextIndex = entry?.invoiceId === id
+        ? images.findIndex((image) => image.id === entry.imageId)
+        : -1;
+      setViewerIndex(nextIndex >= 0 ? nextIndex : null);
+      setRotationMessage(null);
+      resetImageTransform();
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [id, images]);
+
   const pointerPoint = (event: ReactPointerEvent<HTMLDivElement>): Point => {
     const rect = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -179,7 +218,7 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
   useEffect(() => {
     if (viewerIndex == null) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setViewerIndex(null);
+      if (event.key === "Escape") closeViewer();
       else if (event.key === "ArrowRight") {
         setViewerIndex((index) => index == null ? null : Math.max(0, index - 1));
         resetImageTransform();
@@ -333,7 +372,7 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
           <div className="mb-3 flex flex-wrap justify-between gap-2 text-sm text-slate-600"><span>{toLatinDigits(images.length)} تصویر</span><span dir="ltr">حجم فایل‌ها: {formatImageSize(totalBytes)}</span></div>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {images.map((image, index) => <li key={image.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-              <button type="button" aria-label={`نمایش تصویر ${toLatinDigits(index + 1)}`} onClick={() => { setViewerIndex(index); resetImageTransform(); setRotationMessage(null); }} className="block aspect-[3/4] w-full overflow-hidden bg-slate-100">
+              <button type="button" aria-label={`نمایش تصویر ${toLatinDigits(index + 1)}`} onClick={() => openViewer(index)} className="block aspect-[3/4] w-full overflow-hidden bg-slate-100">
                 <img src={objectUrls.get(image.id)} alt={image.file_name ?? `تصویر ${toLatinDigits(index + 1)} از فاکتور`} loading="lazy" className="h-full w-full object-contain" />
               </button>
               <div className="flex min-w-0 items-center gap-2 p-2">
@@ -349,7 +388,7 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
       {activeImage && <div className="fixed inset-0 z-[110] flex flex-col bg-black/95 p-3 text-white sm:p-5" role="dialog" aria-modal="true" aria-label="نمایش تصویر فاکتور">
         <div className="flex flex-none items-center justify-between gap-2"><span className="truncate text-sm">{activeImage.file_name || `تصویر ${toLatinDigits((viewerIndex ?? 0) + 1)}`}</span><div className="flex items-center gap-1">
           <button type="button" aria-label={`بزرگ‌نمایی تصویر ${Math.round(viewerScale * 100)}٪`} title="تغییر بین زوم ۲۰۰٪ و اندازهٔ واقعی" onClick={toggleImageZoom} className="flex h-10 min-w-10 items-center justify-center rounded-lg px-2 tabular-nums active:bg-white/15">{Math.round(viewerScale * 100)}%</button>
-          <button type="button" aria-label="بستن نمایشگر" onClick={() => setViewerIndex(null)} className="flex h-10 w-10 items-center justify-center rounded-lg active:bg-white/15"><Icons.x /></button>
+          <button type="button" aria-label="بستن نمایشگر" onClick={closeViewer} className="flex h-10 w-10 items-center justify-center rounded-lg active:bg-white/15"><Icons.x /></button>
         </div></div>
         <div
           ref={viewportRef}
