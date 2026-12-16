@@ -3,6 +3,7 @@ import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { InvoiceGalleryPage } from "./InvoiceGalleryPage";
+import App from "../App";
 import { getRepos } from "../core/services";
 import { createInvoice } from "../core/invoice/invoiceOps";
 
@@ -14,6 +15,7 @@ vi.mock("../core/images/rotateImage", () => ({
 
 const createUrlDescriptor = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
 const revokeUrlDescriptor = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+const initialUrl = window.location.href;
 const pointerEvent = (type: string, pointerId: number, clientX: number, clientY: number) => {
   const event = new Event(type, { bubbles: true, cancelable: true });
   Object.assign(event, { pointerId, pointerType: "touch", button: 0, clientX, clientY });
@@ -22,6 +24,7 @@ const pointerEvent = (type: string, pointerId: number, clientX: number, clientY:
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", initialUrl);
   rotateMock.mockReset();
   if (createUrlDescriptor) Object.defineProperty(URL, "createObjectURL", createUrlDescriptor);
   else Reflect.deleteProperty(URL, "createObjectURL");
@@ -103,5 +106,52 @@ describe("Invoice gallery viewer editing toolbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "تصویر بعدی" }));
     expect(screen.getByRole("button", { name: "بزرگ‌نمایی تصویر 100٪" }).textContent).toBe("100%");
     expect(within(viewer).getByText("next.jpg")).toBeTruthy();
+  });
+});
+
+describe("Invoice gallery viewer browser history", () => {
+  it("closes only the viewer on Back, then returns from the gallery on the next Back", async () => {
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:history-image") });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    const repos = getRepos();
+    const invoice = createInvoice({ invoice_date: "2026-12-14", received_date: "2026-12-14", company_id: "back-company", invoice_number: "BACK-GALLERY" });
+    await repos.invoices.put(invoice);
+    await repos.invoiceImages.add({
+      id: "back-gallery-image",
+      invoice_id: invoice.id,
+      blob: new Blob(["image"], { type: "image/png" }),
+      created_at: 1,
+      mime_type: "image/png",
+      size: 5,
+      file_name: "back.png",
+    });
+
+    const root = new URL(initialUrl);
+    root.hash = "#/";
+    window.history.replaceState(null, "", root.href);
+    const galleryUrl = new URL(root.href);
+    galleryUrl.hash = `#/invoice/${invoice.id}/gallery`;
+    window.history.pushState(null, "", galleryUrl.href);
+    render(<App />);
+
+    const openButton = await screen.findByRole("button", { name: /نمایش تصویر/ });
+    fireEvent.click(openButton);
+    expect(screen.getByRole("dialog", { name: "نمایش تصویر فاکتور" })).toBeTruthy();
+    expect(window.location.hash).toBe(galleryUrl.hash);
+
+    fireEvent.click(screen.getByRole("button", { name: "بستن نمایشگر" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "نمایش تصویر فاکتور" })).toBeNull());
+    await waitFor(() => expect((window.history.state as Record<string, unknown> | null)?.__openpharmaInvoiceGalleryViewer).toBeUndefined());
+    expect(window.location.hash).toBe(galleryUrl.hash);
+
+    fireEvent.click(screen.getByRole("button", { name: /نمایش تصویر/ }));
+    expect(screen.getByRole("dialog", { name: "نمایش تصویر فاکتور" })).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "نمایش تصویر فاکتور" })).toBeNull());
+    expect(window.location.hash).toBe(galleryUrl.hash);
+
+    window.history.back();
+    await waitFor(() => expect(window.location.hash).toBe("#/"));
+    expect(await screen.findByText("BACK-GALLERY")).toBeTruthy();
   });
 });
