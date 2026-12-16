@@ -21,6 +21,20 @@ describe("تصاویر مستقل فاکتور", () => {
     expect(await repos.invoiceImages.countByInvoice("b")).toBe(1);
   });
 
+  it("به‌روزرسانی، همان رکورد و متادیتا را جایگزین می‌کند و در خطا نسخهٔ قبلی را نگه می‌دارد", async () => {
+    const repos = createIndexedDbRepositories(`gallery-update-${Math.random()}`);
+    await repos.invoices.put(invoice("a"));
+    const original = image("stable-id", "a");
+    await repos.invoiceImages.add(original);
+    const rotated = { ...original, blob: new Blob(["rotated"], { type: "image/png" }), mime_type: "image/png", size: 7 };
+    await repos.invoiceImages.update(rotated);
+    expect(await repos.invoiceImages.get("stable-id")).toEqual(rotated);
+    await expect(repos.invoiceImages.update({ ...rotated, blob: (() => {}) as unknown as Blob })).rejects.toBeTruthy();
+    expect(await repos.invoiceImages.get("stable-id")).toEqual(rotated);
+    await expect(repos.invoiceImages.update({ ...rotated, id: "missing" })).rejects.toBeTruthy();
+    expect(await repos.invoiceImages.countByInvoice("a")).toBe(1);
+  });
+
   it("حذف یک فاکتور، فقط تصاویر همان فاکتور را پاک می‌کند", async () => {
     const repos = createIndexedDbRepositories(`gallery-${Math.random()}`);
     await repos.invoices.put(invoice("a"));

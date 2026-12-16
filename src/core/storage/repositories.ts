@@ -50,6 +50,7 @@ export interface InvoiceImageRepository {
   listByInvoice(invoiceId: string): Promise<InvoiceImage[]>;
   get(id: string): Promise<InvoiceImage | undefined>;
   add(image: InvoiceImage): Promise<void>;
+  update(image: InvoiceImage): Promise<void>;
   remove(id: string): Promise<void>;
   countByInvoice(invoiceId: string): Promise<number>;
 }
@@ -178,6 +179,24 @@ export function createIndexedDbRepositories(dbName?: string): Repositories {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error ?? new Error("ذخیرهٔ تصویر ناموفق بود"));
         tx.onabort = () => reject(tx.error ?? new Error("فاکتور برای تصویر وجود ندارد یا ذخیره لغو شد"));
+      });
+    },
+    async update(image) {
+      const db = await dbp;
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORES.invoiceImages, "readwrite");
+        const store = tx.objectStore(STORES.invoiceImages);
+        const request = store.get(image.id);
+        request.onsuccess = () => {
+          if (!request.result) {
+            tx.abort();
+            return;
+          }
+          store.put(image);
+        };
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error("به‌روزرسانی تصویر ناموفق بود"));
+        tx.onabort = () => reject(tx.error ?? new Error("تصویر برای به‌روزرسانی وجود ندارد"));
       });
     },
     async remove(id) {

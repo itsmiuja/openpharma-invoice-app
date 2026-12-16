@@ -28,6 +28,8 @@ export const Icons = {
   plus: icon(<path d="M12 5v14M5 12h14" />),
   trash: icon(<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />),
   pencil: icon(<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z" />),
+  rotateLeft: icon(<><path d="M3 7v5h5" /><path d="M4.5 12a8 8 0 1 0 2.3-5.7L3 12" /></>),
+  rotateRight: icon(<><path d="M21 7v5h-5" /><path d="M19.5 12a8 8 0 1 1-2.3-5.7L21 12" /></>),
   list: icon(<path d="M9 5h11M9 12h11M9 19h11M4.5 5h.01M4.5 12h.01M4.5 19h.01" />),
   building: icon(<path d="M3 21h18M5 21V5l7-2v18M19 21V9l-7-2M9 9h1M9 13h1M9 17h1" />),
   sliders: icon(<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />),
