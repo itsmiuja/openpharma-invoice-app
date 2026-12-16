@@ -113,6 +113,44 @@ describe("Invoice gallery viewer editing toolbar", () => {
   });
 });
 
+describe("Invoice gallery direct add controls", () => {
+  it("opens camera and file pickers directly and refreshes image count and total size", async () => {
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:add-image") });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    const repos = getRepos();
+    const invoice = createInvoice({ invoice_date: "2026-12-14", received_date: "2026-12-14", company_id: "gallery-add-controls", invoice_number: "ADD-CONTROLS" });
+    await repos.invoices.put(invoice);
+    render(<InvoiceGalleryPage id={invoice.id} />);
+    await screen.findByRole("button", { name: "گرفتن عکس با دوربین" });
+
+    const cameraInput = screen.getByLabelText("عکس گرفتن با دوربین") as HTMLInputElement;
+    const fileInput = screen.getByLabelText("انتخاب تصاویر از دستگاه") as HTMLInputElement;
+    expect(cameraInput.getAttribute("capture")).toBe("environment");
+    expect(fileInput.multiple).toBe(true);
+    expect(screen.queryByRole("region", { name: "روش افزودن تصویر" })).toBeNull();
+
+    const cameraClick = vi.spyOn(cameraInput, "click");
+    fireEvent.click(screen.getByRole("button", { name: "گرفتن عکس با دوربین" }));
+    expect(cameraClick).toHaveBeenCalledOnce();
+    const cameraFile = new File([new Uint8Array(2048)], "camera.jpg", { type: "image/jpeg" });
+    fireEvent.change(cameraInput, { target: { files: [cameraFile] } });
+    await screen.findByText("1 تصویر");
+    expect(screen.getByText("حجم فایل‌ها: 2 KB")).toBeTruthy();
+
+    const fileClick = vi.spyOn(fileInput, "click");
+    fireEvent.click(screen.getByRole("button", { name: "انتخاب تصویر از دستگاه" }));
+    expect(fileClick).toHaveBeenCalledOnce();
+    const files = [
+      new File([new Uint8Array(1024)], "page-a.jpg", { type: "image/jpeg" }),
+      new File([new Uint8Array(1024)], "page-b.jpg", { type: "image/jpeg" }),
+    ];
+    fireEvent.change(fileInput, { target: { files } });
+    await screen.findByText("3 تصویر");
+    expect(screen.getByText("حجم فایل‌ها: 4 KB")).toBeTruthy();
+    expect(await repos.invoiceImages.countByInvoice(invoice.id)).toBe(3);
+  });
+});
+
 describe("Invoice gallery viewer browser history", () => {
   it("closes only the viewer on Back, then returns from the gallery on the next Back", async () => {
     Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:history-image") });
