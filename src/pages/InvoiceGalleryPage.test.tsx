@@ -14,6 +14,11 @@ vi.mock("../core/images/rotateImage", () => ({
 
 const createUrlDescriptor = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
 const revokeUrlDescriptor = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+const pointerEvent = (type: string, pointerId: number, clientX: number, clientY: number) => {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.assign(event, { pointerId, pointerType: "touch", button: 0, clientX, clientY });
+  return event;
+};
 
 afterEach(() => {
   cleanup();
@@ -41,11 +46,13 @@ describe("Invoice gallery viewer editing toolbar", () => {
       file_name: "invoice.jpg",
     };
     await repos.invoiceImages.add(original);
+    await repos.invoiceImages.add({ ...original, id: "gallery-edit-image-next", file_name: "next.jpg", created_at: 2 });
     const output = new Blob(["png after rotation"], { type: "image/png" });
     rotateMock.mockResolvedValue(output);
 
     render(<InvoiceGalleryPage id={invoice.id} />);
-    const card = await screen.findByRole("listitem");
+    const cards = await screen.findAllByRole("listitem");
+    const card = cards[0];
     expect(within(card).getByRole("button", { name: /حذف تصویر/ })).toBeTruthy();
     expect(within(card).queryByRole("button", { name: /چرخش/ })).toBeNull();
 
@@ -56,6 +63,25 @@ describe("Invoice gallery viewer editing toolbar", () => {
     const previous = screen.getByRole("button", { name: "تصویر قبلی" });
     expect(toolbar.compareDocumentPosition(previous) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("button", { name: "تصویر بعدی" })).toBeTruthy();
+
+    const viewport = screen.getByRole("dialog").querySelector(".touch-none") as HTMLDivElement;
+    Object.defineProperty(viewport, "clientWidth", { configurable: true, value: 400 });
+    Object.defineProperty(viewport, "clientHeight", { configurable: true, value: 300 });
+    viewport.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300, toJSON: () => ({}) });
+    const viewerImage = screen.getByRole("dialog").querySelector("img")!;
+    Object.defineProperty(viewerImage, "offsetWidth", { configurable: true, value: 400 });
+    Object.defineProperty(viewerImage, "offsetHeight", { configurable: true, value: 300 });
+    fireEvent(viewport, pointerEvent("pointerdown", 11, 150, 150));
+    fireEvent(viewport, pointerEvent("pointerdown", 12, 250, 150));
+    fireEvent(viewport, pointerEvent("pointermove", 12, 300, 150));
+    expect(screen.getByRole("button", { name: "بزرگ‌نمایی تصویر 150٪" }).textContent).toBe("150%");
+    fireEvent(viewport, pointerEvent("pointerup", 12, 300, 150));
+    fireEvent(viewport, pointerEvent("pointermove", 11, 180, 150));
+    expect(viewerImage.style.transform).toContain("translate3d(55px, 0px, 0) scale(1.5)");
+    fireEvent.click(screen.getByRole("button", { name: "بزرگ‌نمایی تصویر 150٪" }));
+    expect(screen.getByRole("button", { name: "بزرگ‌نمایی تصویر 100٪" }).textContent).toBe("100%");
+    fireEvent.click(screen.getByRole("button", { name: "بزرگ‌نمایی تصویر 100٪" }));
+    expect(screen.getByRole("button", { name: "بزرگ‌نمایی تصویر 200٪" }).textContent).toBe("200%");
 
     fireEvent.click(clockwise);
     expect((clockwise as HTMLButtonElement).disabled).toBe(true);
@@ -70,9 +96,12 @@ describe("Invoice gallery viewer editing toolbar", () => {
     }));
     expect(rotateMock).toHaveBeenCalledTimes(1);
     expect(rotateMock.mock.calls[0][1]).toBe("clockwise");
-    expect(await repos.invoiceImages.countByInvoice(invoice.id)).toBe(1);
+    expect(await repos.invoiceImages.countByInvoice(invoice.id)).toBe(2);
     const viewer = screen.getByRole("dialog", { name: "نمایش تصویر فاکتور" });
     expect(await within(viewer).findByText("جهت تصویر ذخیره شد")).toBeTruthy();
     expect((counterclockwise as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "تصویر بعدی" }));
+    expect(screen.getByRole("button", { name: "بزرگ‌نمایی تصویر 100٪" }).textContent).toBe("100%");
+    expect(within(viewer).getByText("next.jpg")).toBeTruthy();
   });
 });

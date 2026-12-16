@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { Invoice, InvoiceImage } from "../core/models";
 import { newId } from "../core/models";
 import { getRepos } from "../core/services";
 import { formatJalali } from "../core/dates";
 import { toLatinDigits } from "../core/gtin";
 import { rotateImageBlob, ROTATED_IMAGE_MIME_TYPE, type QuarterTurn } from "../core/images/rotateImage";
+import { clampImageTransform, distanceBetween, midpoint, transformForPinch, type ImageTransform, type Point } from "./imageViewerGesture";
 import { navigate } from "../app/router";
 import { Btn, ConfirmModal, Icons, PageHeader } from "../ui/kit";
 
@@ -30,7 +31,17 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
   const [chooserOpen, setChooserOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<InvoiceImage | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
-  const [zoomed, setZoomed] = useState(false);
+  const [viewerScale, setViewerScale] = useState(1);
+  const [imagePan, setImagePan] = useState<Point>({ x: 0, y: 0 });
+  const transformRef = useRef<ImageTransform>({ scale: 1, x: 0, y: 0 });
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const pointersRef = useRef(new Map<number, Point>());
+  const gestureRef = useRef<
+    | { kind: "pan"; pointerId: number; startPoint: Point; start: ImageTransform }
+    | { kind: "pinch"; pointerIds: [number, number]; startCenter: Point; startDistance: number; start: ImageTransform }
+    | null
+  >(null);
   const cameraInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -62,12 +73,120 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
     return () => { urls.forEach((url) => URL.revokeObjectURL(url)); };
   }, [images]);
 
+  const currentImageBounds = () => ({
+    viewport: { width: viewportRef.current?.clientWidth ?? 0, height: viewportRef.current?.clientHeight ?? 0 },
+    image: { width: imageRef.current?.offsetWidth ?? 0, height: imageRef.current?.offsetHeight ?? 0 },
+  });
+
+  const applyImageTransform = (next: ImageTransform) => {
+    const bounds = currentImageBounds();
+    const clamped = clampImageTransform(next, bounds.viewport, bounds.image);
+    transformRef.current = clamped;
+    setViewerScale(clamped.scale);
+    setImagePan({ x: clamped.x, y: clamped.y });
+  };
+
+  const resetImageTransform = () => {
+    for (const pointerId of pointersRef.current.keys()) {
+      try {
+        if (viewportRef.current?.hasPointerCapture(pointerId)) viewportRef.current.releasePointerCapture(pointerId);
+      } catch { /* capture may already have been released */ }
+    }
+    pointersRef.current.clear();
+    gestureRef.current = null;
+    transformRef.current = { scale: 1, x: 0, y: 0 };
+    setViewerScale(1);
+    setImagePan({ x: 0, y: 0 });
+  };
+
+  const pointerPoint = (event: ReactPointerEvent<HTMLDivElement>): Point => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+
+  const startGesture = () => {
+    const entries = [...pointersRef.current.entries()];
+    const transform = transformRef.current;
+    if (entries.length >= 2) {
+      const first = entries[0];
+      const second = entries[1];
+      gestureRef.current = {
+        kind: "pinch",
+        pointerIds: [first[0], second[0]],
+        startCenter: midpoint(first[1], second[1]),
+        startDistance: distanceBetween(first[1], second[1]),
+        start: transform,
+      };
+    } else if (entries.length === 1) {
+      gestureRef.current = { kind: "pan", pointerId: entries[0][0], startPoint: entries[0][1], start: transform };
+    } else {
+      gestureRef.current = null;
+    }
+  };
+
+  const onImagePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (event.pointerType !== "mouse") event.preventDefault();
+    const point = pointerPoint(event);
+    pointersRef.current.set(event.pointerId, point);
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable in a browser */ }
+    startGesture();
+  };
+
+  const onImagePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!pointersRef.current.has(event.pointerId)) return;
+    if (event.pointerType !== "mouse") event.preventDefault();
+    pointersRef.current.set(event.pointerId, pointerPoint(event));
+    const gesture = gestureRef.current;
+    const bounds = currentImageBounds();
+    if (gesture?.kind === "pan" && gesture.pointerId === event.pointerId) {
+      const point = pointersRef.current.get(event.pointerId)!;
+      applyImageTransform({
+        ...gesture.start,
+        x: gesture.start.x + point.x - gesture.startPoint.x,
+        y: gesture.start.y + point.y - gesture.startPoint.y,
+      });
+    } else if (gesture?.kind === "pinch") {
+      const first = pointersRef.current.get(gesture.pointerIds[0]);
+      const second = pointersRef.current.get(gesture.pointerIds[1]);
+      if (!first || !second) return;
+      applyImageTransform(transformForPinch(
+        gesture.start,
+        gesture.startCenter,
+        midpoint(first, second),
+        gesture.startDistance,
+        distanceBetween(first, second),
+        bounds.viewport,
+        bounds.image,
+      ));
+    }
+  };
+
+  const onImagePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!pointersRef.current.has(event.pointerId)) return;
+    pointersRef.current.set(event.pointerId, pointerPoint(event));
+    pointersRef.current.delete(event.pointerId);
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch { /* capture may already have been released */ }
+    startGesture();
+  };
+
+  const toggleImageZoom = () => {
+    applyImageTransform(viewerScale > 1 ? { scale: 1, x: 0, y: 0 } : { scale: 2, x: 0, y: 0 });
+  };
+
   useEffect(() => {
     if (viewerIndex == null) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setViewerIndex(null);
-      else if (event.key === "ArrowRight") setViewerIndex((index) => index == null ? null : Math.max(0, index - 1));
-      else if (event.key === "ArrowLeft") setViewerIndex((index) => index == null ? null : Math.min(images.length - 1, index + 1));
+      else if (event.key === "ArrowRight") {
+        setViewerIndex((index) => index == null ? null : Math.max(0, index - 1));
+        resetImageTransform();
+      } else if (event.key === "ArrowLeft") {
+        setViewerIndex((index) => index == null ? null : Math.min(images.length - 1, index + 1));
+        resetImageTransform();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -131,7 +250,7 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
       };
       await repos.invoiceImages.update(updated);
       setImages((current) => current.map((item) => item.id === image.id ? updated : item));
-      setZoomed(false);
+      resetImageTransform();
       setRotationMessage("جهت تصویر ذخیره شد");
       setMessage("جهت تصویر ذخیره شد");
     } catch (cause) {
@@ -214,7 +333,7 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
           <div className="mb-3 flex flex-wrap justify-between gap-2 text-sm text-slate-600"><span>{toLatinDigits(images.length)} تصویر</span><span dir="ltr">حجم فایل‌ها: {formatImageSize(totalBytes)}</span></div>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {images.map((image, index) => <li key={image.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-              <button type="button" aria-label={`نمایش تصویر ${toLatinDigits(index + 1)}`} onClick={() => { setViewerIndex(index); setZoomed(false); }} className="block aspect-[3/4] w-full overflow-hidden bg-slate-100">
+              <button type="button" aria-label={`نمایش تصویر ${toLatinDigits(index + 1)}`} onClick={() => { setViewerIndex(index); resetImageTransform(); setRotationMessage(null); }} className="block aspect-[3/4] w-full overflow-hidden bg-slate-100">
                 <img src={objectUrls.get(image.id)} alt={image.file_name ?? `تصویر ${toLatinDigits(index + 1)} از فاکتور`} loading="lazy" className="h-full w-full object-contain" />
               </button>
               <div className="flex min-w-0 items-center gap-2 p-2">
@@ -229,11 +348,27 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
       {deleteTarget && <ConfirmModal title="حذف تصویر؟" message={`تصویر «${deleteTarget.file_name || "بدون نام"}» از گالری همین فاکتور حذف می‌شود. سایر تصاویر باقی می‌مانند.`} confirmText="حذف تصویر" onConfirm={() => void removeImage()} onCancel={() => setDeleteTarget(null)} />}
       {activeImage && <div className="fixed inset-0 z-[110] flex flex-col bg-black/95 p-3 text-white sm:p-5" role="dialog" aria-modal="true" aria-label="نمایش تصویر فاکتور">
         <div className="flex flex-none items-center justify-between gap-2"><span className="truncate text-sm">{activeImage.file_name || `تصویر ${toLatinDigits((viewerIndex ?? 0) + 1)}`}</span><div className="flex items-center gap-1">
-          <button type="button" aria-label={zoomed ? "اندازه عادی" : "بزرگ‌نمایی"} onClick={() => setZoomed((value) => !value)} className="flex h-10 min-w-10 items-center justify-center rounded-lg px-2 active:bg-white/15">{zoomed ? "100%" : "200%"}</button>
+          <button type="button" aria-label={`بزرگ‌نمایی تصویر ${Math.round(viewerScale * 100)}٪`} title="تغییر بین زوم ۲۰۰٪ و اندازهٔ واقعی" onClick={toggleImageZoom} className="flex h-10 min-w-10 items-center justify-center rounded-lg px-2 tabular-nums active:bg-white/15">{Math.round(viewerScale * 100)}%</button>
           <button type="button" aria-label="بستن نمایشگر" onClick={() => setViewerIndex(null)} className="flex h-10 w-10 items-center justify-center rounded-lg active:bg-white/15"><Icons.x /></button>
         </div></div>
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto py-2" onDoubleClick={() => setZoomed((value) => !value)}>
-          <img src={objectUrls.get(activeImage.id)} alt={activeImage.file_name ?? "تصویر فاکتور"} className={zoomed ? "h-auto w-[200%] max-w-none flex-none object-contain" : "max-h-full max-w-full object-contain"} />
+        <div
+          ref={viewportRef}
+          className="flex min-h-0 flex-1 touch-none select-none items-center justify-center overflow-hidden py-2"
+          onDoubleClick={toggleImageZoom}
+          onPointerDown={onImagePointerDown}
+          onPointerMove={onImagePointerMove}
+          onPointerUp={onImagePointerEnd}
+          onPointerCancel={onImagePointerEnd}
+        >
+          <img
+            ref={imageRef}
+            src={objectUrls.get(activeImage.id)}
+            alt={activeImage.file_name ?? "تصویر فاکتور"}
+            draggable={false}
+            onLoad={() => applyImageTransform(transformRef.current)}
+            className="pointer-events-none max-h-full max-w-full select-none object-contain"
+            style={{ transform: `translate3d(${imagePan.x}px, ${imagePan.y}px, 0) scale(${viewerScale})`, transformOrigin: "center center", willChange: "transform" }}
+          />
         </div>
         <div className="flex flex-none flex-col items-center gap-1.5" aria-label="ابزارهای ویرایش تصویر">
           <div role="toolbar" aria-label="ابزارهای ویرایش تصویر" className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 p-1 shadow-sm backdrop-blur-md">
@@ -243,7 +378,7 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
           {rotatingIds.has(activeImage.id) && <p role="status" className="text-xs text-white/80">در حال چرخاندن و ذخیره…</p>}
           {rotationMessage && <p role={rotationFailed ? "alert" : "status"} className={rotationFailed ? "max-w-full text-center text-xs text-red-200" : "max-w-full text-center text-xs text-white/80"}>{rotationMessage}</p>}
         </div>
-        <div className="flex flex-none items-center justify-center gap-4 pt-2"><button type="button" aria-label="تصویر قبلی" disabled={viewerIndex === 0} onClick={() => { setViewerIndex((index) => index == null ? null : Math.max(0, index - 1)); setZoomed(false); setRotationMessage(null); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">→</span></button><span className="text-sm tabular-nums" dir="ltr">{toLatinDigits((viewerIndex ?? 0) + 1)} / {toLatinDigits(images.length)}</span><button type="button" aria-label="تصویر بعدی" disabled={viewerIndex === images.length - 1} onClick={() => { setViewerIndex((index) => index == null ? null : Math.min(images.length - 1, index + 1)); setZoomed(false); setRotationMessage(null); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">←</span></button></div>
+        <div className="flex flex-none items-center justify-center gap-4 pt-2"><button type="button" aria-label="تصویر قبلی" disabled={viewerIndex === 0} onClick={() => { setViewerIndex((index) => index == null ? null : Math.max(0, index - 1)); resetImageTransform(); setRotationMessage(null); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">→</span></button><span className="text-sm tabular-nums" dir="ltr">{toLatinDigits((viewerIndex ?? 0) + 1)} / {toLatinDigits(images.length)}</span><button type="button" aria-label="تصویر بعدی" disabled={viewerIndex === images.length - 1} onClick={() => { setViewerIndex((index) => index == null ? null : Math.min(images.length - 1, index + 1)); resetImageTransform(); setRotationMessage(null); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">←</span></button></div>
       </div>}
     </div>
   );
