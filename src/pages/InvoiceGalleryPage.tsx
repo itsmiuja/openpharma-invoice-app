@@ -25,6 +25,8 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
   const [adding, setAdding] = useState(false);
   const [rotatingIds, setRotatingIds] = useState<Set<string>>(() => new Set());
   const rotatingLock = useRef(new Set<string>());
+  const [rotationMessage, setRotationMessage] = useState<string | null>(null);
+  const [rotationFailed, setRotationFailed] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<InvoiceImage | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
@@ -116,6 +118,8 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
     if (rotatingLock.current.has(image.id)) return;
     rotatingLock.current.add(image.id);
     setRotatingIds((current) => new Set(current).add(image.id));
+    setRotationMessage(null);
+    setRotationFailed(false);
     setMessage(null);
     try {
       const blob = await rotateImageBlob(image.blob, turn);
@@ -127,12 +131,17 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
       };
       await repos.invoiceImages.update(updated);
       setImages((current) => current.map((item) => item.id === image.id ? updated : item));
+      setZoomed(false);
+      setRotationMessage("جهت تصویر ذخیره شد");
       setMessage("جهت تصویر ذخیره شد");
     } catch (cause) {
       const reason = cause instanceof DOMException && cause.name === "QuotaExceededError"
         ? "فضای ذخیره‌سازی مرورگر کافی نیست"
         : cause instanceof Error ? cause.message : "چرخاندن تصویر ناموفق بود";
-      setMessage(`${reason}؛ تصویر قبلی حفظ شد`);
+      const errorMessage = `${reason}؛ تصویر قبلی حفظ شد`;
+      setRotationMessage(errorMessage);
+      setRotationFailed(true);
+      setMessage(errorMessage);
     } finally {
       rotatingLock.current.delete(image.id);
       setRotatingIds((current) => {
@@ -208,13 +217,10 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
               <button type="button" aria-label={`نمایش تصویر ${toLatinDigits(index + 1)}`} onClick={() => { setViewerIndex(index); setZoomed(false); }} className="block aspect-[3/4] w-full overflow-hidden bg-slate-100">
                 <img src={objectUrls.get(image.id)} alt={image.file_name ?? `تصویر ${toLatinDigits(index + 1)} از فاکتور`} loading="lazy" className="h-full w-full object-contain" />
               </button>
-              <div className="flex items-center gap-1 p-2">
-                <div className="min-w-0 flex-1"><p className="truncate text-xs text-slate-700">{image.file_name || `تصویر ${toLatinDigits(index + 1)}`}</p><p className="text-[10px] text-slate-500">{formatJalali(new Date(image.created_at).toISOString().slice(0, 10))} · {formatImageSize(image.size)}</p></div>
-                <button type="button" aria-label={`چرخش پادساعت‌گرد تصویر ${toLatinDigits(index + 1)}`} title="چرخش ۹۰ درجه پادساعت‌گرد" disabled={rotatingIds.has(image.id)} onClick={() => void rotateImage(image, "counterclockwise")} className="flex h-9 w-9 flex-none items-center justify-center rounded-lg text-slate-700 active:bg-slate-100 disabled:opacity-40"><Icons.rotateLeft width={17} height={17} /></button>
-                <button type="button" aria-label={`چرخش ساعت‌گرد تصویر ${toLatinDigits(index + 1)}`} title="چرخش ۹۰ درجه ساعت‌گرد" disabled={rotatingIds.has(image.id)} onClick={() => void rotateImage(image, "clockwise")} className="flex h-9 w-9 flex-none items-center justify-center rounded-lg text-slate-700 active:bg-slate-100 disabled:opacity-40"><Icons.rotateRight width={17} height={17} /></button>
-                <button type="button" aria-label={`حذف تصویر ${toLatinDigits(index + 1)}`} disabled={rotatingIds.has(image.id)} onClick={() => setDeleteTarget(image)} className="flex h-9 w-9 flex-none items-center justify-center rounded-lg text-red-600 active:bg-red-50 disabled:opacity-40"><Icons.trash width={17} height={17} /></button>
+              <div className="flex min-w-0 items-center gap-2 p-2">
+                <div className="min-w-0 flex-1"><p className="truncate text-xs text-slate-700">{image.file_name || `تصویر ${toLatinDigits(index + 1)}`}</p><p className="truncate text-[10px] text-slate-500">{formatJalali(new Date(image.created_at).toISOString().slice(0, 10))} · {formatImageSize(image.size)}</p></div>
+                <button type="button" aria-label={`حذف تصویر ${toLatinDigits(index + 1)}`} onClick={() => setDeleteTarget(image)} className="flex h-9 w-9 flex-none items-center justify-center rounded-lg text-red-600 active:bg-red-50"><Icons.trash width={17} height={17} /></button>
               </div>
-              {rotatingIds.has(image.id) && <p role="status" className="px-2 pb-2 text-xs text-teal-700">در حال چرخاندن و ذخیره…</p>}
             </li>)}
           </ul>
         </>}
@@ -229,7 +235,15 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto py-2" onDoubleClick={() => setZoomed((value) => !value)}>
           <img src={objectUrls.get(activeImage.id)} alt={activeImage.file_name ?? "تصویر فاکتور"} className={zoomed ? "h-auto w-[200%] max-w-none flex-none object-contain" : "max-h-full max-w-full object-contain"} />
         </div>
-        <div className="flex flex-none items-center justify-center gap-4 pt-2"><button type="button" aria-label="تصویر قبلی" disabled={viewerIndex === 0} onClick={() => { setViewerIndex((index) => index == null ? null : Math.max(0, index - 1)); setZoomed(false); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">→</span></button><span className="text-sm tabular-nums" dir="ltr">{toLatinDigits((viewerIndex ?? 0) + 1)} / {toLatinDigits(images.length)}</span><button type="button" aria-label="تصویر بعدی" disabled={viewerIndex === images.length - 1} onClick={() => { setViewerIndex((index) => index == null ? null : Math.min(images.length - 1, index + 1)); setZoomed(false); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">←</span></button></div>
+        <div className="flex flex-none flex-col items-center gap-1.5" aria-label="ابزارهای ویرایش تصویر">
+          <div role="toolbar" aria-label="ابزارهای ویرایش تصویر" className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 p-1 shadow-sm backdrop-blur-md">
+            <button type="button" aria-label="چرخش پادساعت‌گرد" title="چرخش ۹۰ درجه پادساعت‌گرد" disabled={rotatingIds.has(activeImage.id)} onClick={() => void rotateImage(activeImage, "counterclockwise")} className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15 active:bg-white/20 disabled:opacity-40"><Icons.rotateLeft width={19} height={19} /></button>
+            <button type="button" aria-label="چرخش ساعت‌گرد" title="چرخش ۹۰ درجه ساعت‌گرد" disabled={rotatingIds.has(activeImage.id)} onClick={() => void rotateImage(activeImage, "clockwise")} className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15 active:bg-white/20 disabled:opacity-40"><Icons.rotateRight width={19} height={19} /></button>
+          </div>
+          {rotatingIds.has(activeImage.id) && <p role="status" className="text-xs text-white/80">در حال چرخاندن و ذخیره…</p>}
+          {rotationMessage && <p role={rotationFailed ? "alert" : "status"} className={rotationFailed ? "max-w-full text-center text-xs text-red-200" : "max-w-full text-center text-xs text-white/80"}>{rotationMessage}</p>}
+        </div>
+        <div className="flex flex-none items-center justify-center gap-4 pt-2"><button type="button" aria-label="تصویر قبلی" disabled={viewerIndex === 0} onClick={() => { setViewerIndex((index) => index == null ? null : Math.max(0, index - 1)); setZoomed(false); setRotationMessage(null); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">→</span></button><span className="text-sm tabular-nums" dir="ltr">{toLatinDigits((viewerIndex ?? 0) + 1)} / {toLatinDigits(images.length)}</span><button type="button" aria-label="تصویر بعدی" disabled={viewerIndex === images.length - 1} onClick={() => { setViewerIndex((index) => index == null ? null : Math.min(images.length - 1, index + 1)); setZoomed(false); setRotationMessage(null); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">←</span></button></div>
       </div>}
     </div>
   );
