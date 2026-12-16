@@ -12,7 +12,7 @@ describe("rotateImageBlob", () => {
     const bitmap = { width: 3, height: 2, close: vi.fn() } as unknown as ImageBitmap;
     const createBitmap = vi.fn().mockResolvedValue(bitmap);
     vi.stubGlobal("createImageBitmap", createBitmap);
-    const context = { translate: vi.fn(), rotate: vi.fn(), drawImage: vi.fn() };
+    const context = { translate: vi.fn(), rotate: vi.fn(), drawImage: vi.fn(), fillRect: vi.fn(), fillStyle: "" };
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
     const output = new Blob(["rotated"], { type: ROTATED_IMAGE_MIME_TYPE });
     const canvases: HTMLCanvasElement[] = [];
@@ -25,10 +25,11 @@ describe("rotateImageBlob", () => {
 
     expect(createBitmap).toHaveBeenCalledWith(expect.any(Blob), { imageOrientation: "from-image" });
     expect(context.rotate).toHaveBeenCalledWith(angle);
-    expect(context.drawImage).toHaveBeenCalledWith(bitmap, 0, 0);
+    expect(context.drawImage).toHaveBeenCalledWith(bitmap, -bitmap.width / 2, -bitmap.height / 2);
     expect(canvases[0]?.width).toBe(2);
     expect(canvases[0]?.height).toBe(3);
-    expect(context.translate).toHaveBeenCalledWith(turn === "clockwise" ? 2 : 0, turn === "clockwise" ? 0 : 3);
+    expect(context.translate).toHaveBeenCalledWith(1, 1.5);
+    expect(context.fillRect).toHaveBeenCalledWith(0, 0, 2, 3);
     expect(result).toBe(output);
     expect(bitmap.close).toHaveBeenCalledOnce();
   });

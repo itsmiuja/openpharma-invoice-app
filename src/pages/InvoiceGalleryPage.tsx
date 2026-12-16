@@ -31,6 +31,7 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
   const rotatingLock = useRef(new Set<string>());
   const [rotationMessage, setRotationMessage] = useState<string | null>(null);
   const [rotationFailed, setRotationFailed] = useState(false);
+  const [pendingTurns, setPendingTurns] = useState<Map<string, number>>(() => new Map());
   const [chooserOpen, setChooserOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<InvoiceImage | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
@@ -58,7 +59,17 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
         setImages([]);
         return;
       }
-      const attachedImages = await repos.invoiceImages.listByInvoice(id);
+      let attachedImages = await repos.invoiceImages.listByInvoice(id);
+      // Upgrade legacy PNGs opportunistically from their stored source; failures leave the old row untouched.
+      for (const image of attachedImages) {
+        if (image.mime_type.toLowerCase() !== "image/png") continue;
+        try {
+          const blob = await rotateImageBlob(image.blob, 0);
+          const normalized = { ...image, blob, mime_type: ROTATED_IMAGE_MIME_TYPE, size: blob.size };
+          await repos.invoiceImages.update(normalized);
+          attachedImages = attachedImages.map((item) => item.id === image.id ? normalized : item);
+        } catch { /* preserve source PNG if browser decoding/encoding is unavailable */ }
+      }
       setInvoice(current);
       setImages(attachedImages);
     } catch (cause) {
@@ -115,6 +126,8 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
   };
 
   const closeViewer = () => {
+    const active = viewerIndex == null ? null : images[viewerIndex];
+    if (active) cancelRotation(active);
     const state = window.history.state as Record<string, unknown> | null;
     const entry = state?.[VIEWER_HISTORY_KEY] as ViewerHistoryEntry | undefined;
     if (entry?.invoiceId === id) window.history.back();
@@ -125,6 +138,9 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
 
   useEffect(() => {
     const onPopState = () => {
+      const currentIndex = viewerIndex;
+      const currentImage = currentIndex == null ? null : images[currentIndex];
+      if (currentImage) setPendingTurns((current) => { const next = new Map(current); next.delete(currentImage.id); return next; });
       const state = window.history.state as Record<string, unknown> | null;
       const entry = state?.[VIEWER_HISTORY_KEY] as ViewerHistoryEntry | undefined;
       const nextIndex = entry?.invoiceId === id
@@ -136,7 +152,7 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [id, images]);
+  }, [id, images, viewerIndex]);
 
   const pointerPoint = (event: ReactPointerEvent<HTMLDivElement>): Point => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -247,16 +263,17 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
         issues.push(`${file.name || "تصویر"}: حجم بیشتر از 20 MB است`);
         continue;
       }
-      const record: InvoiceImage = {
-        id: newId("image"),
-        invoice_id: id,
-        blob: file,
-        created_at: Date.now(),
-        mime_type: file.type,
-        size: file.size,
-        file_name: file.name || null,
-      };
       try {
+        const jpeg = file.type.toLowerCase() === "image/jpeg" ? file : await rotateImageBlob(file, 0);
+        const record: InvoiceImage = {
+          id: newId("image"),
+          invoice_id: id,
+          blob: jpeg,
+          created_at: Date.now(),
+          mime_type: ROTATED_IMAGE_MIME_TYPE,
+          size: jpeg.size,
+          file_name: file.name || null,
+        };
         await repos.invoiceImages.add(record);
         saved++;
       } catch (cause) {
@@ -272,41 +289,51 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
     setChooserOpen(false);
   };
 
-  const rotateImage = async (image: InvoiceImage, turn: QuarterTurn) => {
-    if (rotatingLock.current.has(image.id)) return;
+  const stageRotation = (image: InvoiceImage, turn: QuarterTurn) => {
+    const delta = turn === "clockwise" ? 1 : -1;
+    setPendingTurns((current) => {
+      const next = new Map(current);
+      const turns = ((next.get(image.id) ?? 0) + delta + 4) % 4;
+      if (turns) next.set(image.id, turns);
+      else next.delete(image.id);
+      return next;
+    });
+    setRotationMessage(null);
+    setRotationFailed(false);
+  };
+
+  const cancelRotation = (image: InvoiceImage) => {
+    setPendingTurns((current) => { const next = new Map(current); next.delete(image.id); return next; });
+    setRotationMessage(null);
+    resetImageTransform();
+  };
+
+  const applyRotation = async (image: InvoiceImage) => {
+    const turns = pendingTurns.get(image.id) ?? 0;
+    if (!turns || rotatingLock.current.has(image.id)) return;
     rotatingLock.current.add(image.id);
     setRotatingIds((current) => new Set(current).add(image.id));
     setRotationMessage(null);
     setRotationFailed(false);
-    setMessage(null);
     try {
-      const blob = await rotateImageBlob(image.blob, turn);
-      const updated: InvoiceImage = {
-        ...image,
-        blob,
-        mime_type: ROTATED_IMAGE_MIME_TYPE,
-        size: blob.size,
-      };
+      // Always encode from the untouched source blob, once, after explicit confirmation.
+      const blob = await rotateImageBlob(image.blob, turns);
+      const updated: InvoiceImage = { ...image, blob, mime_type: ROTATED_IMAGE_MIME_TYPE, size: blob.size };
       await repos.invoiceImages.update(updated);
       setImages((current) => current.map((item) => item.id === image.id ? updated : item));
+      setPendingTurns((current) => { const next = new Map(current); next.delete(image.id); return next; });
       resetImageTransform();
       setRotationMessage("جهت تصویر ذخیره شد");
       setMessage("جهت تصویر ذخیره شد");
     } catch (cause) {
-      const reason = cause instanceof DOMException && cause.name === "QuotaExceededError"
-        ? "فضای ذخیره‌سازی مرورگر کافی نیست"
-        : cause instanceof Error ? cause.message : "چرخاندن تصویر ناموفق بود";
+      const reason = cause instanceof DOMException && cause.name === "QuotaExceededError" ? "فضای ذخیره‌سازی مرورگر کافی نیست" : cause instanceof Error ? cause.message : "چرخاندن تصویر ناموفق بود";
       const errorMessage = `${reason}؛ تصویر قبلی حفظ شد`;
       setRotationMessage(errorMessage);
       setRotationFailed(true);
       setMessage(errorMessage);
     } finally {
       rotatingLock.current.delete(image.id);
-      setRotatingIds((current) => {
-        const next = new Set(current);
-        next.delete(image.id);
-        return next;
-      });
+      setRotatingIds((current) => { const next = new Set(current); next.delete(image.id); return next; });
     }
   };
 
@@ -406,18 +433,22 @@ export function InvoiceGalleryPage({ id }: { id: string }) {
             draggable={false}
             onLoad={() => applyImageTransform(transformRef.current)}
             className="pointer-events-none max-h-full max-w-full select-none object-contain"
-            style={{ transform: `translate3d(${imagePan.x}px, ${imagePan.y}px, 0) scale(${viewerScale})`, transformOrigin: "center center", willChange: "transform" }}
+            style={{ transform: `translate3d(${imagePan.x}px, ${imagePan.y}px, 0) scale(${viewerScale}) rotate(${(pendingTurns.get(activeImage.id) ?? 0) * 90}deg)`, transformOrigin: "center center", willChange: "transform" }}
           />
         </div>
         <div className="flex flex-none flex-col items-center gap-1.5" aria-label="ابزارهای ویرایش تصویر">
           <div role="toolbar" aria-label="ابزارهای ویرایش تصویر" className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 p-1 shadow-sm backdrop-blur-md">
-            <button type="button" aria-label="چرخش پادساعت‌گرد" title="چرخش ۹۰ درجه پادساعت‌گرد" disabled={rotatingIds.has(activeImage.id)} onClick={() => void rotateImage(activeImage, "counterclockwise")} className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15 active:bg-white/20 disabled:opacity-40"><Icons.rotateLeft width={19} height={19} /></button>
-            <button type="button" aria-label="چرخش ساعت‌گرد" title="چرخش ۹۰ درجه ساعت‌گرد" disabled={rotatingIds.has(activeImage.id)} onClick={() => void rotateImage(activeImage, "clockwise")} className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15 active:bg-white/20 disabled:opacity-40"><Icons.rotateRight width={19} height={19} /></button>
+            <button type="button" aria-label="چرخش پادساعت‌گرد" title="چرخش موقت ۹۰ درجه پادساعت‌گرد" disabled={rotatingIds.has(activeImage.id)} onClick={() => stageRotation(activeImage, "counterclockwise")} className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15 active:bg-white/20 disabled:opacity-40"><Icons.rotateLeft width={19} height={19} /></button>
+            <button type="button" aria-label="چرخش ساعت‌گرد" title="چرخش موقت ۹۰ درجه ساعت‌گرد" disabled={rotatingIds.has(activeImage.id)} onClick={() => stageRotation(activeImage, "clockwise")} className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15 active:bg-white/20 disabled:opacity-40"><Icons.rotateRight width={19} height={19} /></button>
+            {(pendingTurns.get(activeImage.id) ?? 0) !== 0 && <>
+              <button type="button" aria-label="لغو چرخش" disabled={rotatingIds.has(activeImage.id)} onClick={() => cancelRotation(activeImage)} className="rounded-lg px-3 py-2 text-sm text-white hover:bg-white/15 disabled:opacity-40">لغو</button>
+              <button type="button" aria-label="تأیید چرخش" disabled={rotatingIds.has(activeImage.id)} onClick={() => void applyRotation(activeImage)} className="rounded-lg bg-white px-3 py-2 text-sm font-medium text-slate-900 disabled:opacity-40">تأیید</button>
+            </> }
           </div>
           {rotatingIds.has(activeImage.id) && <p role="status" className="text-xs text-white/80">در حال چرخاندن و ذخیره…</p>}
           {rotationMessage && <p role={rotationFailed ? "alert" : "status"} className={rotationFailed ? "max-w-full text-center text-xs text-red-200" : "max-w-full text-center text-xs text-white/80"}>{rotationMessage}</p>}
         </div>
-        <div className="flex flex-none items-center justify-center gap-4 pt-2"><button type="button" aria-label="تصویر قبلی" disabled={viewerIndex === 0} onClick={() => { setViewerIndex((index) => index == null ? null : Math.max(0, index - 1)); resetImageTransform(); setRotationMessage(null); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">→</span></button><span className="text-sm tabular-nums" dir="ltr">{toLatinDigits((viewerIndex ?? 0) + 1)} / {toLatinDigits(images.length)}</span><button type="button" aria-label="تصویر بعدی" disabled={viewerIndex === images.length - 1} onClick={() => { setViewerIndex((index) => index == null ? null : Math.min(images.length - 1, index + 1)); resetImageTransform(); setRotationMessage(null); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">←</span></button></div>
+        <div className="flex flex-none items-center justify-center gap-4 pt-2"><button type="button" aria-label="تصویر قبلی" disabled={viewerIndex === 0} onClick={() => { cancelRotation(activeImage); setViewerIndex((index) => index == null ? null : Math.max(0, index - 1)); resetImageTransform(); setRotationMessage(null); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">→</span></button><span className="text-sm tabular-nums" dir="ltr">{toLatinDigits((viewerIndex ?? 0) + 1)} / {toLatinDigits(images.length)}</span><button type="button" aria-label="تصویر بعدی" disabled={viewerIndex === images.length - 1} onClick={() => { cancelRotation(activeImage); setViewerIndex((index) => index == null ? null : Math.min(images.length - 1, index + 1)); resetImageTransform(); setRotationMessage(null); }} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 disabled:opacity-30"><span aria-hidden="true">←</span></button></div>
       </div>}
     </div>
   );
