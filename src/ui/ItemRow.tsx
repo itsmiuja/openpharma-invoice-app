@@ -81,7 +81,7 @@ function ItemRowImpl({ item, index, name, highlight, onUpdate, onRemove, onQuant
         </div>
         <div className="border-t border-slate-200 px-2 py-1.5 sm:px-3">
           <div className="grid min-w-0 grid-cols-2 gap-2 sm:gap-4" dir="ltr">
-            <Cell label="EXP" value={formatExpDisplay(item.exp)} />
+            <Cell label="EXP" value={item.exp} />
             <Cell label="LOT" value={item.lot} />
           </div>
         </div>
@@ -163,7 +163,7 @@ function Cell({ label, value, className }: { label: string; value: string; class
     <div dir="ltr" className="flex min-w-0 items-baseline gap-1 text-left">
       <span className="flex-none text-[10px] font-medium leading-5 text-slate-500">{label}</span>
       <span aria-hidden="true" className="flex-none text-slate-300">|</span>
-      <span className={cn("min-w-0 break-all whitespace-normal font-mono text-[15px] leading-5 tabular-nums text-slate-900", className)} data-field={label.toLowerCase()}>{value ? toLatinDigits(value) : "—"}</span>
+      <span className={cn("min-w-0 break-all whitespace-normal font-mono text-[15px] leading-5 tabular-nums text-slate-900", className)} data-field={label.toLowerCase()}>{value ? toLatinDigits(label === "EXP" ? formatExpDisplay(value) : value) : "—"}</span>
     </div>
   );
 }
