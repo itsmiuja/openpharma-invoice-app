@@ -1,3 +1,5 @@
+import { DEFAULT_REFERENCE_DB_SLOT } from "./slots";
+
 export type ReferenceDatabaseStatus = {
   status: "missing" | "installed" | "error";
   filename?: string;
@@ -17,7 +19,7 @@ type WorkerResponse = { id: number; result?: unknown; error?: string; progress?:
 const ACTIVE_META = "openpharma.referenceDb.active";
 const META_KEY = "openpharma.referenceDb.meta";
 
-class ReferenceDbClient {
+export class ReferenceDbClient {
   private worker: Worker | null = null;
   private sequence = 0;
   private pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void; progress?: (value: number) => void }>();
@@ -53,16 +55,21 @@ class ReferenceDbClient {
     });
   }
 
+  private activeFilename() {
+    return localStorage.getItem(ACTIVE_META) || DEFAULT_REFERENCE_DB_SLOT;
+  }
+
   async status(): Promise<ReferenceDatabaseStatus> {
     if (!navigator.storage?.getDirectory) return { status: "error", error: "این مرورگر از OPFS پشتیبانی نمی‌کند." };
+    const filename = this.activeFilename();
     try {
-      const disk = await this.call<Omit<ReferenceDatabaseStatus, "connected">>("status", { filename: localStorage.getItem(ACTIVE_META) || "openpharma-reference-a.sqlite" });
+      const disk = await this.call<Omit<ReferenceDatabaseStatus, "connected">>("status", { filename });
       if (disk.status !== "installed") return { status: "missing" };
       const meta = this.readMeta();
       let connected = false;
       let sqliteVersion: string | undefined;
       try {
-        const result = await this.call<{ connected: boolean; sqliteVersion: string }>("open", { filename: localStorage.getItem(ACTIVE_META) || "openpharma-reference-a.sqlite" });
+        const result = await this.call<{ connected: boolean; sqliteVersion: string }>("open", { filename });
         connected = result.connected; sqliteVersion = result.sqliteVersion;
       } catch { /* report file status even if connection cannot yet be opened */ }
       return { ...disk, ...meta, size: meta.size, connected, sqliteVersion };
@@ -74,7 +81,7 @@ class ReferenceDbClient {
   async install(file: File, onProgress?: (value: number) => void) {
     if (!file.name.toLowerCase().endsWith(".zip")) throw new Error("لطفاً یک فایل ZIP انتخاب کنید.");
     if (file.size > 120 * 1024 * 1024) throw new Error("حجم ZIP نباید بیش از 120 مگابایت باشد.");
-    const previousPath = localStorage.getItem(ACTIVE_META) || "openpharma-reference-a.sqlite";
+    const previousPath = this.activeFilename();
     const bytes = await file.arrayBuffer();
     const result = await this.call<{ status: string; path: string; sourceName: string; size: number; productCount: number; sqliteVersion: string; installedAt: string }>("import", { bytes, filename: previousPath }, onProgress, [bytes]);
     // Commit pointer only after the worker fully extracted and verified the staged DB.
@@ -84,19 +91,20 @@ class ReferenceDbClient {
     return result;
   }
 
-  async openDatabase() {
+  private async connectFile(filename: string) {
     if (!navigator.storage?.getDirectory) throw new Error("این مرورگر از OPFS پشتیبانی نمی‌کند.");
-    const filename = localStorage.getItem(ACTIVE_META) || "openpharma-reference-a.sqlite";
-    const status = await this.call<{ status: string }>("status");
+    const status = await this.call<{ status: string }>("status", { filename });
     if (status.status !== "installed") throw new Error("پایگاه داده مرجع هنوز نصب نشده است.");
     return this.call<{ connected: boolean; sqliteVersion: string }>("open", { filename });
   }
 
+  openDatabase() { return this.connectFile(this.activeFilename()); }
+
   closeDatabase() { return this.call<{ closed: boolean }>("close"); }
 
   async executeQuery(sql: string, params: QueryValue[] = []): Promise<QueryRow[]> {
-    await this.openDatabase();
-    const filename = localStorage.getItem(ACTIVE_META) || "openpharma-reference-a.sqlite";
+    const filename = this.activeFilename();
+    await this.connectFile(filename);
     const result = await this.call<{ rows: QueryRow[] }>("query", { filename, sql, params });
     return result.rows;
   }

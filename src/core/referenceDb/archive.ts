@@ -1,4 +1,4 @@
-import { Unzip, UnzipInflate } from "fflate";
+import { Unzip, UnzipInflate, UnzipPassThrough } from "fflate";
 
 export const MAX_REFERENCE_ZIP_BYTES = 120 * 1024 * 1024;
 export const MAX_REFERENCE_DB_BYTES = 200 * 1024 * 1024;
@@ -56,6 +56,7 @@ export function extractSqliteFromZip(buffer: ArrayBuffer, onProgress?: (value: n
       try { file.start(); } catch { fail("روش فشرده‌سازی ZIP پشتیبانی نمی‌شود."); }
     });
     unzip.register(UnzipInflate);
+    unzip.register(UnzipPassThrough);
     try { unzip.push(new Uint8Array(buffer), true); setTimeout(done, 0); }
     catch { fail("فایل ZIP خراب یا ناقص است."); }
   });

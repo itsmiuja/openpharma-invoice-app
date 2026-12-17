@@ -2,8 +2,9 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { extractSqliteFromZip } from "./archive";
 import { boundedSelect } from "./query";
 
-const ACTIVE_DB = "openpharma-reference-a.sqlite";
-const SECONDARY_DB = "openpharma-reference-b.sqlite";
+import { DEFAULT_REFERENCE_DB_SLOT, inactiveReferenceDbSlot } from "./slots";
+
+const ACTIVE_DB = DEFAULT_REFERENCE_DB_SLOT;
 let sqlite3: any;
 let db: any;
 let openedName: string | null = null;
@@ -29,7 +30,8 @@ function execRows(connection: any, sql: string, params: unknown[] = []) {
 async function handle(request: Request) {
   await init();
   if (request.type === "status") {
-    const filename = request.filename || ACTIVE_DB;
+    const filename = request.filename;
+    if (!filename) throw new Error("مسیر دیتابیس فعال برای بررسی وضعیت ارسال نشده است.");
     try {
       const probe = new sqlite3.oo1.OpfsDb(`/${filename}`, "r");
       const result = execRows(probe, "SELECT COUNT(*) AS count FROM sqlite_master");
@@ -49,7 +51,7 @@ async function handle(request: Request) {
     const extracted = await extractSqliteFromZip(request.bytes, (progress) => post(request.id, { progress }));
     post(request.id, { progress: 70, sourceName: extracted.name });
     const activeName = request.filename || ACTIVE_DB;
-    const stagedName = activeName === ACTIVE_DB ? SECONDARY_DB : ACTIVE_DB;
+    const stagedName = inactiveReferenceDbSlot(activeName);
     let staged: any;
     try {
       await sqlite3.oo1.OpfsDb.importDb(`/${stagedName}`, extracted.bytes);
@@ -75,7 +77,8 @@ async function handle(request: Request) {
       throw error;
     }
   }
-  const path = request.filename || ACTIVE_DB;
+  const path = request.filename;
+  if (!path) throw new Error("مسیر دیتابیس فعال ارسال نشده است.");
   if (!db || openedName !== path) {
     db?.close();
     db = new sqlite3.oo1.OpfsDb(`/${path}`, "r");
