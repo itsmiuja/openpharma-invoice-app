@@ -6,13 +6,14 @@ import { defaultParser } from "../core/parser";
 import { feedback } from "../core/feedback";
 import { toLatinDigits } from "../core/gtin";
 import { normalizeGtin } from "../core/gtin";
+import { executeQuery, type QueryRow } from "../core/referenceDb/referenceDb";
 import { navigate } from "../app/router";
 import { useAsync, useProductMap } from "../app/hooks";
 import { cn } from "../utils/cn";
 import { Btn, Icons } from "../ui/kit";
 import { ScannerPanel, type ScanStatus } from "../ui/ScannerPanel";
 import { ManualRowForm } from "../ui/ManualRowForm";
-import { ItemList } from "../ui/ItemList";
+import { ItemList, type ItemProductLookup } from "../ui/ItemList";
 
 export function InvoicePage({ id, autoScan }: { id: string; autoScan: boolean }) {
   const [session, setSession] = useState<InvoiceSession | null>(null);
@@ -59,12 +60,49 @@ export function InvoicePage({ id, autoScan }: { id: string; autoScan: boolean })
   return <InvoiceEditor key={id} session={session} autoScan={autoScan} />;
 }
 
+function productNames(rows: QueryRow[]): ItemProductLookup {
+  const names = new Set<string>();
+  for (const row of rows) {
+    const faName = row.fa_brand_name == null ? "" : String(row.fa_brand_name).trim();
+    const enName = row.en_brand_name == null ? "" : String(row.en_brand_name).trim();
+    const name = faName || enName;
+    if (name) names.add(name);
+  }
+  return names.size ? { status: "found", names: [...names] } : { status: "not-found", names: [] };
+}
+
 function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoScan: boolean }) {
   const repos = getRepos();
   const invoice = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const saveState = useSyncExternalStore(session.subscribe, session.getSaveState);
   const { data: companies = [] } = useAsync(() => repos.companies.list(), []);
   const products = useProductMap();
+  const [referenceProducts, setReferenceProducts] = useState<Map<string, ItemProductLookup>>(new Map());
+  const referenceProductCache = useRef(new Map<string, Promise<ItemProductLookup>>());
+
+  useEffect(() => {
+    const gtins = new Set(invoice.items.map((item) => item.gtin));
+    for (const gtin of gtins) {
+      if (referenceProductCache.current.has(gtin)) continue;
+
+      setReferenceProducts((current) => new Map(current).set(gtin, { status: "loading", names: [] }));
+      const lookup = executeQuery(
+        "SELECT DISTINCT fa_brand_name, en_brand_name FROM products WHERE CAST(gtin AS TEXT) = ?",
+        [gtin],
+      ).then(
+        productNames,
+        (error: unknown): ItemProductLookup => ({
+          status: "error",
+          names: [],
+          error: error instanceof Error ? error.message : "خطا در دسترسی به پایگاه داده مرجع",
+        }),
+      );
+      referenceProductCache.current.set(gtin, lookup);
+      void lookup.then((result) => {
+        setReferenceProducts((current) => new Map(current).set(gtin, result));
+      });
+    }
+  }, [invoice.items]);
 
   const [manualOpen, setManualOpen] = useState(false);
   const [status, setStatus] = useState<ScanStatus | null>(null);
@@ -190,7 +228,7 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
       {/* ردیف‌ها */}
       <ItemList
         items={invoice.items}
-        products={products}
+        lookups={referenceProducts}
         highlightId={highlightId}
         onUpdate={onUpdate}
         onRemove={onRemove}

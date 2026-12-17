@@ -5,7 +5,7 @@ import { cn } from "../utils/cn";
 import { Icons, inputCls } from "./kit";
 import { QuantityControl } from "./QuantityControl";
 
-export const NOT_FOUND_TEXT = "کالا در جدول محصولات پیدا نشد";
+export const NOT_FOUND_TEXT = "پیدا نشد";
 
 /** Display GS1 YYMMDD as Gregorian YYYY/MM/DD without touching the stored raw value. */
 export function formatExpDisplay(raw: string): string {
@@ -24,13 +24,15 @@ interface Props {
   item: InvoiceItem;
   index: number;
   name: string | undefined;
+  lookupStatus?: "loading" | "found" | "not-found" | "error";
+  lookupError?: string;
   highlight: boolean;
   onUpdate: (id: string, patch: { gtin: string; exp: string; lot: string }) => void;
   onRemove: (id: string) => void;
   onQuantityChange: (id: string, quantity: number) => void;
 }
 
-function ItemRowImpl({ item, index, name, highlight, onUpdate, onRemove, onQuantityChange }: Props) {
+function ItemRowImpl({ item, index, name, lookupStatus, lookupError, highlight, onUpdate, onRemove, onQuantityChange }: Props) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [draft, setDraft] = useState({ gtin: item.gtin, exp: item.exp, lot: item.lot });
@@ -85,8 +87,13 @@ function ItemRowImpl({ item, index, name, highlight, onUpdate, onRemove, onQuant
             <Cell label="LOT" value={item.lot} />
           </div>
         </div>
-        <div className={cn("border-t border-slate-200 px-2 py-1.5 text-center text-sm sm:px-3", name ? "text-slate-800" : "text-amber-700")}>
-          {name ?? NOT_FOUND_TEXT}
+        <div
+          className={cn("border-t border-slate-200 px-2 py-1.5 text-center text-sm sm:px-3", name ? "text-slate-800" : lookupStatus === "error" ? "text-red-700" : "text-amber-700")}
+          aria-live="polite"
+          title={lookupStatus === "error" ? lookupError : undefined}
+          data-lookup-status={lookupStatus ?? (name ? "found" : "not-found")}
+        >
+          {name ?? (lookupStatus === "loading" ? "در حال جست‌وجو…" : lookupStatus === "error" ? "خطا در پایگاه مرجع" : NOT_FOUND_TEXT)}
         </div>
       </div>
 

@@ -4,6 +4,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const cam = vi.hoisted(() => ({ onRaw: undefined as undefined | ((raw: string) => void), started: 0 }));
+const referenceDb = vi.hoisted(() => ({ executeQuery: vi.fn() }));
+vi.mock("../core/referenceDb/referenceDb", () => ({ executeQuery: referenceDb.executeQuery }));
 vi.mock("../core/reader/cameraScanner", () => ({
   CameraScanner: class {
     engineName = "fake";
@@ -33,6 +35,9 @@ afterEach(cleanup);
 
 async function openInvoice() {
   const repos = getRepos();
+  referenceDb.executeQuery.mockImplementation(async (_sql: string, params: unknown[] = []) =>
+    params[0] === "06260154601124" ? [{ fa_brand_name: "استامینوفن ۵۰۰ میلی‌گرم", en_brand_name: "" }] : [],
+  );
   cam.onRaw = undefined;
   await repos.companies.update({ id: "c1", code: "0100", name: "پخش البرز" });
   await repos.products.replaceAll([{ gtin: "06260154601124", name_fa: "استامینوفن ۵۰۰ میلی‌گرم" }]);
@@ -85,13 +90,47 @@ describe("صفحه‌ی فاکتور: اسکن متوالی هم‌زمان با
     const last = rows()[20] as HTMLElement;
     expect(last.querySelector('[data-field="lot"]')!.textContent).toBe("L-12");
     expect(last.querySelector('[data-field="exp"]')!.textContent).toBe("—");
-    expect(within(last).getByText("کالا در جدول محصولات پیدا نشد")).toBeTruthy();
+    expect(await within(last).findByText("پیدا نشد")).toBeTruthy();
 
     // ذخیره‌ی مداوم: بدون زدن «پایان»، همه‌ی ردیف‌ها در IndexedDB هستند
     await waitFor(async () => expect((await repos.invoices.get(id))?.items).toHaveLength(21));
     const saved = (await repos.invoices.get(id))!;
     expect(saved.items.map((i) => i.position)).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
     expect(JSON.stringify(saved)).not.toMatch(/uid|100000000000000000/i);
+  });
+
+  it("نام‌های تکراری GTIN را یکتا می‌کند و برای هر رکورد اولویت نام فارسی و سپس انگلیسی را رعایت می‌کند", async () => {
+    await openInvoice();
+    referenceDb.executeQuery.mockReset();
+    referenceDb.executeQuery.mockResolvedValue([
+      { fa_brand_name: "نام فارسی", en_brand_name: "English A" },
+      { fa_brand_name: "نام فارسی", en_brand_name: "English B" },
+      { fa_brand_name: "  ", en_brand_name: "English B" },
+      { fa_brand_name: null, en_brand_name: "English C" },
+    ]);
+
+    await scan(raw(40));
+    const row = rows()[0] as HTMLElement;
+    await within(row).findByText("نام فارسی، English B، English C");
+    expect(referenceDb.executeQuery).toHaveBeenCalledTimes(1);
+    expect(referenceDb.executeQuery).toHaveBeenCalledWith(
+      "SELECT DISTINCT fa_brand_name, en_brand_name FROM products WHERE CAST(gtin AS TEXT) = ?",
+      ["06260154601124"],
+    );
+
+    await scan(raw(41));
+    expect(referenceDb.executeQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it("خطای Reference Database را از عدم تطابق GTIN جدا نشان می‌دهد", async () => {
+    await openInvoice();
+    referenceDb.executeQuery.mockReset();
+    referenceDb.executeQuery.mockRejectedValue(new Error("پایگاه داده در دسترس نیست"));
+
+    await scan(raw(42));
+    const row = rows()[0] as HTMLElement;
+    await within(row).findByText("خطا در پایگاه مرجع");
+    expect(within(row).queryByText("پیدا نشد")).toBeNull();
   });
 
   it("بارکد نامعتبر: ردیف نمی‌سازد، پیام می‌دهد و اسکن بعدی ادامه می‌یابد", async () => {
