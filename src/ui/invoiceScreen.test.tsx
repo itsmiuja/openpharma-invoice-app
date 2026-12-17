@@ -114,7 +114,7 @@ describe("صفحه‌ی فاکتور: اسکن متوالی هم‌زمان با
     await within(row).findByText("نام فارسی، English B، English C");
     expect(referenceDb.executeQuery).toHaveBeenCalledTimes(1);
     expect(referenceDb.executeQuery).toHaveBeenCalledWith(
-      "SELECT DISTINCT fa_brand_name, en_brand_name FROM products WHERE CAST(gtin AS TEXT) = ?",
+      "SELECT DISTINCT fa_brand_name, en_brand_name FROM products WHERE gtin = ?",
       ["06260154601124"],
     );
 

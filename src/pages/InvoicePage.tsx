@@ -87,7 +87,7 @@ function InvoiceEditor({ session, autoScan }: { session: InvoiceSession; autoSca
 
       setReferenceProducts((current) => new Map(current).set(gtin, { status: "loading", names: [] }));
       const lookup = executeQuery(
-        "SELECT DISTINCT fa_brand_name, en_brand_name FROM products WHERE CAST(gtin AS TEXT) = ?",
+        "SELECT DISTINCT fa_brand_name, en_brand_name FROM products WHERE gtin = ?",
         [gtin],
       ).then(
         productNames,
