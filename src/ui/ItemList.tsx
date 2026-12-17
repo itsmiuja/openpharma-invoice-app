@@ -1,19 +1,24 @@
 import { useEffect, useRef } from "react";
 import type { InvoiceItem } from "../core/models";
-import { normalizeGtin } from "../core/gtin";
 import { ItemRow } from "./ItemRow";
+
+export type ItemProductLookup =
+  | { status: "loading"; names: [] }
+  | { status: "found"; names: string[] }
+  | { status: "not-found"; names: [] }
+  | { status: "error"; names: []; error: string };
 
 /** فهرست ردیف‌ها با اسکرول مستقل و پیمایش خودکار به ردیف تازه‌افزوده‌شده. */
 export function ItemList({
   items,
-  products,
+  lookups,
   highlightId,
   onUpdate,
   onRemove,
   onQuantityChange,
 }: {
   items: InvoiceItem[];
-  products: Map<string, string>;
+  lookups: Map<string, ItemProductLookup>;
   highlightId: string | null;
   onUpdate: (id: string, patch: { gtin: string; exp: string; lot: string }) => void;
   onRemove: (id: string) => void;
@@ -45,18 +50,23 @@ export function ItemList({
         <p className="py-8 text-center text-sm text-slate-500">هنوز ردیفی ثبت نشده است. بارکد را اسکن کنید یا ردیف دستی بیفزایید.</p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {items.map((item, index) => (
-            <ItemRow
-              key={item.id}
-              item={item}
-              index={index}
-              name={products.get(normalizeGtin(item.gtin))}
-              highlight={highlightId === item.id}
-              onUpdate={onUpdate}
-              onRemove={onRemove}
-              onQuantityChange={onQuantityChange}
-            />
-          ))}
+          {items.map((item, index) => {
+            const lookup = lookups.get(item.gtin);
+            return (
+              <ItemRow
+                key={item.id}
+                item={item}
+                index={index}
+                name={lookup?.status === "found" ? lookup.names.join("، ") : undefined}
+                lookupStatus={lookup?.status ?? "loading"}
+                lookupError={lookup?.status === "error" ? lookup.error : undefined}
+                highlight={highlightId === item.id}
+                onUpdate={onUpdate}
+                onRemove={onRemove}
+                onQuantityChange={onQuantityChange}
+              />
+            );
+          })}
         </ul>
       )}
     </div>
