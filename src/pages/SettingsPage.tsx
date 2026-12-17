@@ -6,6 +6,7 @@ import { toLatinDigits } from "../core/gtin";
 import { useAsync } from "../app/hooks";
 import { Btn, Field, inputCls, PageHeader } from "../ui/kit";
 import { StorageSettings } from "./settings/StorageSettings";
+import { ReferenceDatabaseSettings } from "./settings/ReferenceDatabaseSettings";
 import { useTheme, type Theme } from "../app/theme";
 
 type SettingsCategory = { id: string; title: string; description: string; Page: ComponentType };
@@ -14,6 +15,7 @@ type SettingsCategory = { id: string; title: string; description: string; Page: 
 const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: "communications", title: "ارتباطات", description: "اتصال به سامانه‌ها و سرویس‌های خارجی", Page: CommunicationsSettings },
   { id: "storage", title: "حافظه", description: "مصرف فضای ذخیره‌سازی این Origin و وضعیت ماندگاری", Page: StorageSettings },
+  { id: "reference-db", title: "پایگاه مرجع", description: "نصب و مدیریت پایگاه دادهٔ مرجع SQLite", Page: ReferenceDatabaseSettings },
   { id: "interface", title: "رابط کاربری", description: "انتخاب ظاهر روشن یا تاریک برنامه", Page: InterfaceSettings },
 ];
 
