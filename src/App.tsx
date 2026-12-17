@@ -8,6 +8,7 @@ import { InvoiceGalleryPage } from "./pages/InvoiceGalleryPage";
 import { CompaniesPage } from "./pages/CompaniesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ProductsPage } from "./pages/ProductsPage";
+import { ReferenceCompaniesPage } from "./pages/ReferenceCompaniesPage";
 
 const TABS = [
   { path: "/products", label: "کالاها", Icon: Icons.barcode },
@@ -27,10 +28,10 @@ export default function App() {
 
   return (
     <div className="flex h-dvh flex-col">
-      {path === "/products" ? <ProductsPage /> : path === "/companies" ? <CompaniesPage /> : path === "/settings" ? <SettingsPage /> : <HistoryPage />}
+      {path === "/products" ? <ProductsPage /> : path === "/companies" ? <ReferenceCompaniesPage /> : path === "/companies/manage" ? <CompaniesPage /> : path === "/settings" ? <SettingsPage /> : <HistoryPage />}
       <nav className="flex flex-none border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]" aria-label="ناوبری اصلی">
         {TABS.map(({ path: p, label, Icon }) => {
-          const active = p === "/" ? path === "/" : path === p;
+          const active = p === "/" ? path === "/" : p === "/companies" ? path === "/companies" || path === "/companies/manage" : path === p;
           return (
             <button
               key={p}

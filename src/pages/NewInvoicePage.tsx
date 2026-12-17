@@ -73,7 +73,7 @@ export function NewInvoicePage() {
         {!loading && companies?.length === 0 && (
           <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
             هنوز شرکتی تعریف نشده است.{" "}
-            <button type="button" className="font-bold underline" onClick={() => navigate("/companies")}>
+            <button type="button" className="font-bold underline" onClick={() => navigate("/companies/manage")}>
               افزودن شرکت
             </button>
           </p>
